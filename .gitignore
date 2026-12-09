@@ -1,0 +1,27 @@
+# Dependencias e caches
+node_modules/
+functions/node_modules/
+.pnpm-store/
+.firebase/
+
+# Execucao local
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+*.log
+tmp/
+
+# Segredos e credenciais
+.env
+.env.*
+!.env.example
+.runtimeconfig.json
+serviceAccount*.json
+*-service-account*.json
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
