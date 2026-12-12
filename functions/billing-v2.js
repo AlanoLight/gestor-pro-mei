@@ -53,7 +53,7 @@ function createBillingV2({db,provider,FieldValue,Timestamp,config,HttpsError}){
     const plan=await provider.get(`/preapproval_plan/${encodeURIComponent(c.planId)}`);
     const trial=plan?.auto_recurring?.free_trial;
     const methods=plan?.payment_methods_allowed?.payment_types;
-    if(String(plan?.id)!==c.planId || !recurring(plan.auto_recurring) || trial?.frequency!==7 || trial?.frequency_type!=='days'
+    if(plan?.status!=='active' || String(plan.id)!==c.planId || !recurring(plan.auto_recurring) || trial?.frequency!==7 || trial?.frequency_type!=='days'
       || String(plan.collector_id)!==String(c.collectorId) || (plan.live_mode!==undefined && plan.live_mode!==c.liveMode)
       || !Array.isArray(methods) || methods.length!==1 || methods[0]?.id!=='credit_card')
       fail('failed-precondition','O plano do provedor nao corresponde a oferta de 7 dias e R$ 59,90 mensais.');

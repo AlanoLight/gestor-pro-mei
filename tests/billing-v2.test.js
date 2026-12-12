@@ -9,7 +9,7 @@ function harness(options={}){
   const deleted=Symbol('deleted');
   const documents=new Map([['usuarios/owner',{schemaVersion:1,assinatura:{versao:2,oferta:'trial7-v1',plano:'aguardando_cartao',...options.subscription}}]]);
   const sub={id:'sub1',external_reference:'owner',preapproval_plan_id:'plan1',collector_id:123,live_mode:false,status:'authorized',card_id:'card1',date_created:new Date(now).toISOString(),auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:59.90,currency_id:'BRL'},next_payment_date:new Date(now+8*DAY).toISOString(),...options.providerSubscription};
-  const plan={id:'plan1',collector_id:123,live_mode:false,auto_recurring:{...sub.auto_recurring,free_trial:{frequency:7,frequency_type:'days'}},payment_methods_allowed:{payment_types:[{id:'credit_card'}]},...options.plan};
+  const plan={id:'plan1',status:'active',collector_id:123,live_mode:false,auto_recurring:{...sub.auto_recurring,free_trial:{frequency:7,frequency_type:'days'}},payment_methods_allowed:{payment_types:[{id:'credit_card'}]},...options.plan};
   const invoice={id:'invoice1',preapproval_id:'sub1',payment:{id:17},status:'processed',debit_date:new Date(now-DAY).toISOString(),...options.invoice};
   const payment={id:17,collector_id:123,live_mode:false,status:'approved',transaction_amount:59.90,currency_id:'BRL',payment_type_id:'credit_card',transaction_amount_refunded:0,...options.payment};
   const snapshot=ref=>({exists:documents.has(ref.path),data:()=>documents.get(ref.path)});
@@ -239,4 +239,35 @@ test('later next_payment_date cannot rescue an invalid initial schedule or pendi
     assert.equal(h.state().testeIniciadoEm,undefined);
     assert.equal(h.state().reconciliacaoNecessaria,true);
   }
+});
+
+test('plano inativo ou sem situação confirmada bloqueia oferta e criação antes do cartão',async()=>{
+  for(const status of [undefined,'inactive','cancelled','paused']){
+    const h=harness({plan:{status}});
+    await assert.rejects(h.api.getOffer(h.request),e=>e.code==='failed-precondition');
+    await assert.rejects(h.api.activate(h.request),e=>e.code==='failed-precondition');
+    assert.equal(h.calls.filter(c=>c[0]==='post').length,0);
+    assert.equal(h.state().checkoutTentativaId,undefined);
+  }
+});
+test('plano ativo retornado sem live_mode segue compatível com a homologação',async()=>{
+  const h=harness({plan:{live_mode:undefined}});
+  const oferta=await h.api.getOffer(h.request);
+  assert.equal(oferta.enabled,true);
+  assert.equal(oferta.liveMode,false);
+  assert.equal(oferta.price,59.90);
+  assert.equal(oferta.trialDays,7);
+});
+test('diagnóstico separa parâmetros locais dos segredos e respeita desativação explícita',()=>{
+  const {diagnostico}=require('../tools/comercial');
+  const arquivo={BILLING_V2_ENABLED:'true',MERCADOPAGO_PUBLIC_KEY:'publica',MERCADOPAGO_PLAN_ID:'p',MERCADOPAGO_COLLECTOR_ID:'1',
+    MERCADOPAGO_ACCESS_TOKEN:'TEST-exemplo',MERCADOPAGO_WEBHOOK_SECRET:'segredo-simulado'};
+  const local=diagnostico({},arquivo);
+  assert.deepEqual(local.faltam,[]);
+  assert.equal(local.ausentes.length,2);
+  assert.equal(local.pronto,false);
+  assert.equal(diagnostico(arquivo).pronto,true);
+  assert.equal(diagnostico({...arquivo,MERCADOPAGO_ACCESS_TOKEN:'producao'}).pronto,false);
+  assert.equal(diagnostico({BILLING_V2_ENABLED:'false'},arquivo).oferta,false);
+  assert.ok(!JSON.stringify(diagnostico(arquivo)).includes('segredo-simulado'));
 });
