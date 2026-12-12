@@ -499,3 +499,34 @@ test('plano mensal pendente, vencido ou com prazo invalido nao concede acesso', 
     await assertFails(updateDoc(ref, { revisao: 2 }));
   }
 });
+
+test('ensaio isolado separa mais de um lote e conserva a fonte', async()=>{
+  await seed({diarias:Array.from({length:125},(_,i)=>({id:'d'+i,valor:i+0.25})),caixa:{saldoInicial:20,ajustes:[]}});
+  await environment.withSecurityRulesDisabled(ctx=>require('../tools/ensaio').ensaio(ctx.firestore(),'owner'));
+  await assertFails(getDoc(doc(environment.authenticatedContext('owner').firestore(),'ensaio','owner')));
+});
+
+test('fila no emulador sincroniza após reconexão e preserva a edição de outro aparelho', async () => {
+  const {criarFilaGestor}=require('../gestor-sync');
+  const {runTransaction}=require('firebase/firestore');
+  const ref=userDocument('owner',{gestorTrialExempt:true});
+  await assertSucceeds(setDoc(ref, account({...appPayload()})));
+  let online=false;
+  const cache=new Map();
+  const storage={get length(){return cache.size;},key:i=>[...cache.keys()][i],getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
+  const fila=criarFilaGestor({uid:'owner',origem:'qa',storage,online:()=>online,avisar:()=>{},
+    gravar:(dados,base)=>runTransaction(ref.firestore,async tx=>{
+      const atual=await tx.get(ref);
+      if(atual.data().revisao!==base)throw Object.assign(new Error('Conflito'),{code:'gestor/conflito'});
+      tx.set(ref,{...dados,revisao:base+1,atualizadoEm:serverTimestamp()},{merge:true});
+    })
+  });
+  assert.equal(await fila.enviar({diarias:[{id:'turno',valor:650,valorRecebido:300,status:'parcial'}]},1),false);
+  online=true;
+  assert.equal(await fila.tentar(),true);
+  assert.equal((await getDoc(ref)).data().diarias[0].valorRecebido,300);
+  await assertSucceeds(updateDoc(ref,{revisao:3,atualizadoEm:serverTimestamp()}));
+  assert.equal(await fila.enviar({diarias:[]},2),false);
+  assert.equal(fila.pendencias().length,1);
+  assert.equal((await getDoc(ref)).data().diarias.length,1);
+});

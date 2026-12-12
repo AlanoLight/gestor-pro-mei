@@ -1,0 +1,10 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const {hosting}=require('../firebase.json');
+const files=['index.html','GestorPro.html','assinatura.html','assinatura.css','assinatura.js','firebase-config.js','business-rules.js','validation-rules.js','theme-engine.js','onboarding.js','gestor-sync.js','gestor-dia.css'];
+const raiz=path.resolve('tmp/release');
+fs.mkdirSync(raiz,{recursive:true});
+const pasta=fs.mkdtempSync(path.join(raiz,'public-'));
+for(const file of files)fs.copyFileSync(file,path.join(pasta,file));
+fs.writeFileSync(path.join(raiz,'firebase.json'),JSON.stringify({hosting:{public:path.basename(pasta),headers:hosting.headers}},null,2));
+console.log('Hosting preparado com '+files.length+' arquivos.');

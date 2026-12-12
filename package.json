@@ -4,7 +4,14 @@
   "scripts": {
     "test:payments": "node --test tests/payment-handlers.test.js tests/billing-v2.test.js tests/checkout-ui.test.js tests/billing-access.test.js",
     "test:rules": "firebase emulators:exec --only firestore --project demo-gestor-pro-rules --config firebase.emulator.json \"node --test tests/firestore-emulator.test.js\"",
-    "test": "node tests/business-rules.test.js && node tests/validation-rules.test.js && node tests/onboarding.test.js && node tests/theme-engine.test.js && node tests/static-smoke.test.js && node tests/security-contract.test.js && node --test tests/session-permissions.test.js tests/finance-ui.test.js"
+    "test": "node tests/business-rules.test.js && node tests/validation-rules.test.js && node tests/onboarding.test.js && node tests/theme-engine.test.js && node tests/static-smoke.test.js && node tests/security-contract.test.js && node --test tests/session-permissions.test.js tests/finance-ui.test.js",
+    "test:gestor": "node --test tests/gestor.test.js",
+    "test:all": "npm test && npm run test:gestor && npm run test:payments && npm run test:rules",
+    "painel": "node tools/painel.js",
+    "test:browser": "node tests/navegador.cjs",
+    "hosting:prepare": "node tools/hosting.js",
+    "publish:hosting": "npm run test:all && npm run test:browser && npm run hosting:prepare && firebase deploy --project gestor-financeiro-diarias --only hosting --config tmp/release/firebase.json --non-interactive",
+    "check:comercial": "node tools/comercial.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

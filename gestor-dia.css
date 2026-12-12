@@ -1,0 +1,33 @@
+/* Consulta e fechamento */
+:root:not([data-theme="claro"]){
+  --background:#101214;--surface:#191c1f;--surface-raised:#202427;--text:#f6f7f8;
+  --text-muted:#b5bfc6;--border:#363c40;--card-bg:#191c1f;--card-border:var(--border);
+}
+:root:not([data-theme="claro"]) body{background:var(--background)}
+:root:not([data-theme="claro"]) :is(.sidebar,.topbar,.card,.recebimento-group){background:var(--surface);box-shadow:none}
+#diariasGroups .resumo-diarias,.fechamento{display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;padding:16px;margin-bottom:16px;border:1px solid var(--border);background:var(--surface);border-radius:14px;color:var(--text-muted);font-size:13px}
+.resumo-diarias .restante,.fechamento strong{display:block;font-size:clamp(19px,2vw,25px);font-weight:700;color:var(--text);letter-spacing:-.5px}
+#diariasGroups .restante b,.valor-faltante{color:var(--warning)}
+.fechamento .negativo{color:var(--danger)}
+.fechamento small{flex:1 0 100%;font-size:12px;line-height:1.5}
+#diariasGroups .valor-faltante{display:block;white-space:nowrap}
+#diariasGroups td small{display:block;color:var(--text-muted)}
+.consulta-mes{display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:100%}
+.consulta-mes .input{font-size:13px;padding:8px;max-width:100%}
+.consulta-mes .btn{padding:6px;min-width:36px}
+.sync-toast.show{max-height:180px;flex-wrap:wrap;pointer-events:auto}
+.sync-toast button{min-height:40px}
+#syncInfo{font-size:12px;white-space:normal;line-height:1.4;color:var(--text-muted);padding:8px}
+@media(max-width:740px){
+  .consulta-mes{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1.3fr) 40px;width:100%}
+  .consulta-mes .input{width:100%!important;min-width:0}
+  .consulta-mes button,.consulta-mes select,#btnNovaDiariaTop,#diariasGroups button{min-height:44px}
+  #diariasGroups .resumo-diarias{gap:8px 14px}
+  #diariasGroups .restante{width:100%}
+  .fechamento{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .fechamento small{grid-column:1/-1}
+  .fechamento strong{overflow-wrap:anywhere;font-size:17px}
+  #diariasGroups td{overflow-wrap:anywhere}
+  #diariasGroups td[data-label="Status"]{flex-wrap:wrap}
+  #diariasGroups td[data-label="Ações"]{flex-wrap:wrap}
+}

@@ -557,6 +557,8 @@ img,svg,canvas{max-width:100%;}
 .recebimento-group-title strong::before{content:"▸ ";color:var(--cyan)}.recebimento-group[open] .recebimento-group-title strong::before{content:"▾ "}
 @media(max-width:640px){.resumo-diarias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="gestor-dia.css">
+<script src="gestor-sync.js"></script>
 </head>
 <body>
 <div class="app">
@@ -594,6 +596,9 @@ img,svg,canvas{max-width:100%;}
           <button class="account-menu-item" data-account-action="aparencia">Aparência</button>
           <button class="account-menu-item" data-account-action="assinatura">Assinatura <span class="account-plan" id="accountPlanText"></span></button>
           <button class="account-menu-item" data-account-action="backup" aria-expanded="false">Backup e dados</button>
+          <div id="syncInfo" role="status">Sincronização</div>
+          <button class="account-menu-item" id="ultimaCopia" hidden>Baixar cópia anterior</button>
+          <label class="account-menu-item"><input type="checkbox" id="copiaAtiva"> Guardar cópia anterior neste aparelho pessoal</label>
           <div class="backup-menu-actions" id="backupMenuActions" hidden><button class="btn btn-outline" id="btnBackupExportar">Exportar</button><button class="btn btn-outline" id="btnBackupImportar">Importar</button></div>
           <input type="file" id="inputBackupImportar" accept="application/json" hidden>
           <button class="account-menu-item" data-account-action="ajuda">Ajuda</button>
@@ -964,47 +969,88 @@ function mostrarStatusSincronizacao(tipo, mensagem){
   clearTimeout(syncToastTimer);
   toast.className=`sync-toast show ${tipo}`;
   toast.textContent=mensagem;
-  if(tipo==='saved'||tipo==='error') syncToastTimer=setTimeout(()=>toast.classList.remove('show'), tipo==='error'?6000:1800);
+  document.getElementById('syncInfo').textContent=mensagem;
+  if(tipo==='error' && salvamentoPendente){
+    for(const [texto,acao] of [['Tentar novamente',tentarDeNovo],['Baixar cópia',exportarBackup],['Ocultar',()=>toast.classList.remove('show')]]){
+      const botao=document.createElement('button');
+      botao.type='button';botao.className='btn btn-outline';botao.textContent=texto;botao.onclick=acao;toast.append(botao);
+    }
+  }else if(tipo!=='saving')syncToastTimer=setTimeout(()=>toast.classList.remove('show'),tipo==='error'?6000:2000);
 }
-function salvarNuvem(){
-  if(!CLOUD.pronto || !CLOUD.uid) return Promise.resolve(false);
+let controleSync;
+const perfilInicial={...APP.perfil};
+function baixarCopia(dados,nome){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(dados,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=nome+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function iniciarFila(){
   const geracao=CLOUD.geracao;
   const uidSessao=CLOUD.uid;
   const referencia=CLOUD.db.collection('usuarios').doc(uidSessao);
-  salvamentoPendente=true;
-  if(!navigator.onLine){ mostrarStatusSincronizacao('error','Você está offline. A alteração será enviada quando a conexão voltar.'); return Promise.resolve(false); }
-  const dados=dadosParaNuvem();
-  mostrarStatusSincronizacao('saving','Salvando na nuvem...');
-  filaSalvamento=filaSalvamento.catch(()=>false).then(async()=>{
-    if(geracao!==CLOUD.geracao || uidSessao!==CLOUD.uid) return {ignorado:true};
-    const revisaoEsperada=CLOUD.revisao;
-    await CLOUD.db.runTransaction(async transacao=>{
-      const atual=await transacao.get(referencia);
-      const revisaoRemota=Number(atual.data()?.revisao || 0);
-      if(revisaoRemota!==revisaoEsperada){
-        const conflito=new Error('Os dados foram alterados em outro dispositivo.');
-        conflito.code='gestor/conflito';
-        throw conflito;
-      }
-      transacao.set(referencia,Object.assign({},dados,{revisao:revisaoEsperada+1}),{merge:true});
-    });
-    if(geracao===CLOUD.geracao && uidSessao===CLOUD.uid) CLOUD.revisao=revisaoEsperada+1;
-    return {ignorado:false};
-  }).then(resultado=>{
-    if(resultado?.ignorado) return false;
-    if(geracao!==CLOUD.geracao || uidSessao!==CLOUD.uid) return true;
-    salvamentoPendente=false;
-    mostrarStatusSincronizacao('saved','Dados salvos na nuvem.');
-    return true;
-  }).catch(erro=>{
-    if(geracao!==CLOUD.geracao || uidSessao!==CLOUD.uid) return false;
-    salvamentoPendente=false;
-    console.error('Não foi possível salvar os dados na nuvem.', erro);
-    mostrarStatusSincronizacao('error',erro.code==='gestor/conflito'?'Há dados mais recentes em outro dispositivo. Recarregue a página antes de continuar.':'Não foi possível salvar. Verifique sua conexão e tente novamente.');
-    return false;
+  const validar=()=>{if(geracao!==CLOUD.geracao || uidSessao!==CLOUD.uid)throw Error('Sessão alterada');};
+  let storage;
+  try{storage=window.localStorage;}catch{}
+  controleSync=criarFilaGestor({uid:uidSessao,storage,origem:uid(),online:()=>navigator.onLine,
+    avisar(tipo,msg){
+      salvamentoPendente=controleSync?.pendente()||false;
+      mostrarStatusSincronizacao(tipo,msg);
+    },
+    async gravar(dados,base){
+      validar();
+      await CLOUD.db.runTransaction(async tx=>{
+        const atual=await tx.get(referencia);
+        validar();
+        if(!atual.exists || Number(atual.data().revisao||0)!==base)
+          throw Object.assign(Error('Revisão alterada'),{code:'gestor/conflito'});
+        if(document.getElementById('copiaAtiva').checked)guardarCopiaAnterior(uidSessao,atual.data());
+        tx.set(referencia,{...dados,atualizadoEm:firebase.firestore.FieldValue.serverTimestamp(),revisao:base+1},{merge:true});
+      });
+      validar();
+      CLOUD.revisao=base+1;
+    }
   });
+}
+function recuperarPendentes(){
+  const pendencias=controleSync.pendencias();
+  try{document.getElementById('copiaAtiva').checked=localStorage.getItem(chaveCopia(CLOUD.uid)+':ativa')==='1';}catch{}
+  for(const item of pendencias){
+    const data=new Date(item.quando).toLocaleString('pt-BR');
+    if(item.base===CLOUD.revisao && estadoAssinatura().ativo && validarBackup(item.dados,0)
+      && confirm('Rascunho de '+data+' neste aparelho. Recuperar e sincronizar?')){
+      aplicarDadosNuvem({...item.dados,recursos:APP.recursos,personalizacao:APP.personalizacao});
+      const fila=controleSync;
+      salvarNuvem().then(ok=>{if(ok)fila.remover(item);});
+      break;
+    }
+    if(confirm('Cópia local de '+data+' não aplicada. Baixar JSON para conferir?')){
+      baixarCopia(item.dados,'rascunho-'+item.quando);
+      if(confirm('Após conferir o download, remover apenas esse rascunho local?'))controleSync.remover(item);
+    }
+  }
+}
+function salvarNuvem(){
+  if(!CLOUD.pronto || !CLOUD.uid || !controleSync)return Promise.resolve(false);
+  const {atualizadoEm,recursos,personalizacao,...dados}=dadosParaNuvem();
+  if(personalizacao)dados.personalizacao=personalizacao;
+  salvamentoPendente=true;
+  filaSalvamento=controleSync.enviar(dados,CLOUD.revisao);
   return filaSalvamento;
 }
+function tentarDeNovo(){
+  if(controleSync?.pendente() && CLOUD.pronto)filaSalvamento=controleSync.tentar();
+}
+
+function chaveCopia(uid){return 'gestor:copia:v1:'+encodeURIComponent(uid);}
+function guardarCopiaAnterior(uid,dados){
+  try{
+    const {diarias,contasFixas,clientes,eventos,caixa,perfil}=dados;
+    const copia={versao:4,exportadoEm:new Date().toISOString(),diarias,contasFixas,clientes,eventos,caixa,perfil};
+    localStorage.setItem(chaveCopia(uid),JSON.stringify(copia));
+    document.getElementById('ultimaCopia').hidden=false;
+  }catch{console.warn('Sem espaço para cópia local.');}
+}
+
 function iniciarEscutaNuvem(referencia){
   CLOUD.unsubscribe?.();
   const geracao=CLOUD.geracao;
@@ -1044,7 +1090,7 @@ function aplicarDadosNuvem(dados){
   APP.caixa=BusinessRules.normalizarCaixa(dados.caixa); APP.caixa.ajustes=APP.caixa.ajustes.slice(0,500);
   APP.recursos = {personalizacaoPro:dados.recursos?.personalizacaoPro===true};
   APP.personalizacao = ThemeEngine.normalizarPersonalizacao(dados.personalizacao);
-  APP.perfil = Object.assign(APP.perfil, dados.perfil || {});
+  APP.perfil = Object.assign({},perfilInicial, dados.perfil || {});
   APP.perfil.tema=applyTheme(APP.perfil.tema);
   if(APP.recursos.personalizacaoPro) ThemeEngine.aplicarPersonalizacao(APP.personalizacao);
   else ThemeEngine.limparPersonalizacao();
@@ -1094,6 +1140,12 @@ function iniciarNuvem(){
     CLOUD.pronto=false;
     CLOUD.assinatura=null;
     salvamentoPendente=false;
+    controleSync?.fechar();controleSync=null;filaSalvamento=Promise.resolve();
+    document.getElementById('syncToast')?.classList.remove('show');
+    document.getElementById('syncInfo').textContent='Sincronização';
+    document.getElementById('ultimaCopia').hidden=true;
+    APP.perfil={...perfilInicial};APP.recursos={personalizacaoPro:false};APP.onboarding=OnboardingUI.normalizar({});
+    APP.diarias=[];APP.contasFixas=[];APP.clientes=[];APP.eventos=[];APP.caixa={ajustes:[]};
     if(!usuario){ CLOUD.unsubscribe?.(); CLOUD.unsubscribe=null; CLOUD.uid=null; CLOUD.email=''; CLOUD.pronto=false; CLOUD.assinatura=null; CLOUD.revisao=0; clearInterval(CLOUD.acessoTimer); OnboardingUI.destroy(); document.getElementById('telaPlano')?.classList.remove('open'); mostrarTelaAcesso(); return; }
     try{
       CLOUD.uid=usuario.uid;
@@ -1126,6 +1178,9 @@ function iniciarNuvem(){
       }
       if(!await atualizarPermissaoAntesDoAcesso(usuario,geracaoAtual)) return;
       CLOUD.pronto=true;
+      iniciarFila();
+      try{document.getElementById('ultimaCopia').hidden=!localStorage.getItem(chaveCopia(usuario.uid));}catch{}
+      recuperarPendentes();
       restaurarVista();
       document.getElementById('telaAcesso')?.classList.remove('open');
       navigateTo(APP.currentPage || 'dashboard');
@@ -1231,12 +1286,14 @@ function validarBackup(dados, tamanhoArquivo){
     && dados.contasFixas.every(c=>c && typeof c==='object' && Number.isFinite(Number(c.valor)) && Number(c.valor)>=0);
 }
 function importarBackup(arquivo){
+  const sessao=CLOUD.geracao;
   const leitor = new FileReader();
   leitor.onload = async () => {
     try{
       const dados = JSON.parse(leitor.result);
       if(!validarBackup(dados,arquivo.size)) throw new Error('formato');
-      if(!CLOUD.pronto || !CLOUD.uid) throw new Error('autenticacao');
+      if(sessao!==CLOUD.geracao || !CLOUD.pronto || !CLOUD.uid) return;
+      if(salvamentoPendente || !navigator.onLine){alert('Conecte-se e sincronize antes de restaurar.');return;}
       if(!confirm('Restaurar este backup substituirá os dados atuais da sua conta na nuvem. Continuar?')) return;
       const anteriores={diarias:APP.diarias,contasFixas:APP.contasFixas,eventos:APP.eventos,clientes:APP.clientes,caixa:APP.caixa,perfil:APP.perfil,onboarding:APP.onboarding,recursos:APP.recursos,personalizacao:APP.personalizacao};
       aplicarDadosNuvem({
@@ -1253,12 +1310,15 @@ function importarBackup(arquivo){
       mostrarStatusSincronizacao('saving','Restaurando backup na nuvem...');
       try{
         const restaurado=await salvarNuvem();
+        if(sessao!==CLOUD.geracao)return;
         if(!restaurado) throw new Error('salvamento');
         limparDadosLegados();
         navigateTo(APP.currentPage || 'dashboard');
         mostrarStatusSincronizacao('saved','Backup restaurado com sucesso.');
         alert('Backup restaurado na sua conta com sucesso.');
       }catch(erro){
+        if(sessao!==CLOUD.geracao)return;
+        controleSync.fechar();salvamentoPendente=false;iniciarFila();
         aplicarDadosNuvem(anteriores);
         navigateTo(APP.currentPage || 'dashboard');
         mostrarStatusSincronizacao('error','A restauração falhou. Seus dados anteriores foram mantidos nesta tela.');
@@ -1427,6 +1487,7 @@ function renderDashboard(){
   const totalContas = contasMes.reduce((s,c)=>s+Number(c.valor||0),0);
   const proximos=agruparProximosRecebimentos(APP.diarias);
   const atrasados = APP.diarias.filter(d=>d.status!=='pago' && d.dataRecebimento && d.dataRecebimento < hoje).length;
+  const fluxo=previsaoGestor(APP.diarias,contasMes,resumoCaixa().saldo,hoje,valorPendente);
 
   return `
   <div class="page-header">
@@ -1435,6 +1496,13 @@ function renderDashboard(){
       <div class="page-subtitle">Visão geral das suas diárias e recebimentos</div>
     </div>
   </div>
+  <section class="fechamento" aria-label="Previsão até o fim do mês">
+    <div>Saldo hoje<strong>${formatMoney(resumoCaixa().saldo)}</strong></div>
+    <div>Contas abertas do mês<strong>${formatMoney(fluxo.despesas)}</strong></div>
+    <div>Após reservar contas<strong class="${fluxo.reservado<0?'negativo':''}">${formatMoney(fluxo.reservado)}</strong></div>
+    <div>Projeção até o fim do mês<strong class="${fluxo.projetado<0?'negativo':''}">${formatMoney(fluxo.projetado)}</strong></div>
+    <small>Inclui ${formatMoney(fluxo.entradas)} previstos de hoje até o fim do mês. Fora da projeção: ${formatMoney(fluxo.atrasado)} em atraso. Contas de outros meses não entram na reserva.</small>
+  </section>
   <div class="grid grid-3" style="margin-bottom:16px;">
     <div class="card glow-cyan metric-card">
       <div class="metric-top"><span class="metric-label">Total Geral</span><span class="metric-icon">💠</span></div>
@@ -1585,7 +1653,7 @@ function diariasFiltradas(){
   if(diariasFilterMes) list = list.filter(d=>chaveMesDiaria(d)===diariasFilterMes);
   if(diariasSearch.trim()){
     const q = diariasSearch.trim().toLowerCase();
-    list = list.filter(d=> String(d.local||'').toLowerCase().includes(q) || formatDate(d.data).includes(q));
+    list = list.filter(d=> String(d.local||'').toLowerCase().includes(q) || (APP.clientes||[]).some(c=>c.id===d.clienteId && String(c.nome).toLowerCase().includes(q)) || formatDate(d.data).includes(q));
   }
   return list.sort((a,b)=>String(a.dataRecebimento||'9999-99-99').localeCompare(String(b.dataRecebimento||'9999-99-99')) || String(b.data||'').localeCompare(String(a.data||'')));
 }
@@ -1595,10 +1663,10 @@ function renderDiariasRows(list){
     <tr>
       <td data-label="Selecionar"><input type="checkbox" class="rowcheck" data-id="${d.id}"></td>
       <td data-label="Data">${formatDate(d.data)}</td>
-      <td data-label="Local">${escapeHtml(d.local)}</td>
+      <td data-label="Cliente / local"><strong>${escapeHtml(APP.clientes.find(c=>c.id===d.clienteId)?.nome||d.local||'Sem cliente')}</strong>${d.clienteId?'<small>'+escapeHtml(d.local||'')+'</small>':''}</td>
       <td data-label="Valor">${formatMoney(d.valor)}</td>
       <td data-label="Receb. previsto">${formatDate(d.dataRecebimento)}</td>
-      <td data-label="Status">${statusBadge(d.status)}${d.status==='parcial'?`<small style="display:block">Recebido ${formatMoney(valorRecebido(d))} · Falta ${formatMoney(valorPendente(d))}</small>`:''}</td>
+      <td data-label="Status">${statusBadge(d.status)}${d.status==='parcial'?`<strong class="valor-faltante">Falta ${formatMoney(valorPendente(d))}</strong><small>Recebido ${formatMoney(valorRecebido(d))}</small>`:''}</td>
       <td data-label="Ações">
         <button class="action-icon ic-edit" title="Editar" onclick="editDiaria('${d.id}')">✏️</button>
         <button class="btn btn-outline" onclick="registrarRecebimento('${d.id}')">Registrar recebimento</button>
@@ -1641,10 +1709,11 @@ function renderDiariasGroups(){
   const list=diariasFiltradas();
   const totaisVisiveis=totaisDiarias(list);
   const resumo=`<section class="resumo-diarias" aria-label="Resumo da consulta">
+    <span class="restante">A receber <b>${formatMoney(totaisVisiveis.pendente)}</b></span>
     <strong>${list.length} ${list.length===1?'diária':'diárias'} na consulta</strong>
     <span>Total dos serviços <b>${formatMoney(totaisVisiveis.total)}</b></span>
     <span>Já recebido <b>${formatMoney(totaisVisiveis.recebido)}</b></span>
-    <span>A receber <b>${formatMoney(totaisVisiveis.pendente)}</b></span>
+
   </section>`;
   if(!list.length) return resumo+'<div class="empty-state">Nenhuma diária encontrada. Confira o mês ou os filtros.</div>';
   const grupos=new Map();
@@ -1656,7 +1725,7 @@ function renderDiariasGroups(){
     const aberto = gruposAbertos === null ? indice === 0 : gruposAbertos.includes(data);
     return `<details class="recebimento-group" data-group-key="${data}" ${aberto?'open':''}>
       <summary><span class="recebimento-group-title"><strong>${titulo}</strong><span class="text-muted">${itens.length} diária${itens.length===1?'':'s'}</span></span><span class="recebimento-group-meta"><span>Total <b>${formatMoney(totais.total)}</b></span><span>Recebido <b>${formatMoney(totais.recebido)}</b></span><span>Pendente <b>${formatMoney(totais.pendente)}</b></span></span></summary>
-      <div class="table-wrap responsive-cards"><table><thead><tr><th><input type="checkbox" class="group-check" aria-label="Selecionar grupo"></th><th>Data</th><th>Local</th><th>Valor</th><th>Recebimento previsto</th><th>Status</th><th>Ações</th></tr></thead><tbody>${renderDiariasRows(itens)}</tbody></table></div>
+      <div class="table-wrap responsive-cards"><table><thead><tr><th><input type="checkbox" class="group-check" aria-label="Selecionar grupo"></th><th>Data</th><th>Cliente / local</th><th>Valor</th><th>Recebimento previsto</th><th>Status</th><th>Ações</th></tr></thead><tbody>${renderDiariasRows(itens)}</tbody></table></div>
     </details>`;
   }).join('');
 }
@@ -1672,16 +1741,18 @@ function renderDiarias(){
       <div class="page-subtitle">Gerencie todas as suas diárias registradas</div>
     </div>
     <div class="flex gap-8" style="flex-wrap:wrap;">
+      <div class="consulta-mes">
       <select class="input" id="criterioMes" aria-label="Critério do mês" style="width:auto">
-        <option value="recebimento">Mês de recebimento previsto</option>
-        <option value="trabalho" ${criterioMes==='trabalho'?'selected':''}>Mês trabalhado</option></select>
+        <option value="recebimento">Recebimento</option>
+        <option value="trabalho" ${criterioMes==='trabalho'?'selected':''}>Trabalho</option></select>
       <button class="btn btn-outline" id="mesAnteriorDiaria" aria-label="Mês anterior">‹</button>
       <select class="input" id="filtroMesDiarias" aria-label="Filtrar diárias por mês" style="width:190px;">
         ${meses.map(m=>`<option value="${m}" ${diariasFilterMes===m?'selected':''}>${rotuloMesDiarias(m)}</option>`).join('')}
         <option value="" ${diariasFilterMes===''?'selected':''}>Todos os meses</option>
       </select>
       <button class="btn btn-outline" id="mesSeguinteDiaria" aria-label="Mês seguinte">›</button>
-      <input type="text" class="input" id="diariasSearchInput" value="${escapeHtml(diariasSearch)}" placeholder="🔎 Buscar por local ou data..." style="width:220px;">
+      </div>
+      <input type="text" class="input" id="diariasSearchInput" value="${escapeHtml(diariasSearch)}" placeholder="🔎 Cliente, local ou data" style="width:220px;">
       <select class="input" id="btnFiltrarStatus" aria-label="Status da diária" style="width:auto">
         <option value="todos">Todos os status</option><option value="pendente">Pendente</option>
         <option value="parcial">Parcial</option><option value="pago">Pago</option>
@@ -1735,8 +1806,10 @@ function deleteDiaria(id){
   refreshDiariasTable();
 }
 function exportDiariasCsv(lista=APP.diarias){
-  const header = ['Data','Local','Valor','Recebimento Previsto','Status','Observacoes'];
-  const rows = (Array.isArray(lista)?lista:APP.diarias).map(d=>[formatDate(d.data), d.local, String(d.valor).replace('.',','), formatDate(d.dataRecebimento), d.status, d.obs||'']);
+  const header=['Data','Cliente','Local','Valor','Recebido','A receber','Recebimento previsto','Data do recebimento','Status','Observações'];
+  const br=v=>Number(v||0).toFixed(2).replace('.',',');
+  const texto=v=>/^[\s]*[=+@-]/.test(String(v||''))?"'"+v:v||'';
+  const rows=lista.map(d=>[formatDate(d.data),texto(APP.clientes.find(c=>c.id===d.clienteId)?.nome),texto(d.local),br(d.valor),br(valorRecebido(d)),br(valorPendente(d)),formatDate(d.dataRecebimento),d.recebidoEm?formatDate(d.recebidoEm):'',d.status,texto(d.obs)]);
   let csv = '\ufeff' + header.join(';') + '\r\n';
   rows.forEach(r=>{ csv += r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';') + '\r\n'; });
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
@@ -2734,8 +2807,24 @@ function abrirAssinaturaConta(){
 /* ===================== BOOTSTRAP ===================== */
 function bindGlobalUI(){
   configurarAcessibilidade();
-  window.addEventListener('offline',()=>mostrarStatusSincronizacao('error','Sem internet. Suas alterações ficarão pendentes neste dispositivo.'));
-  window.addEventListener('online',()=>{ mostrarStatusSincronizacao('saving','Conexão restabelecida. Sincronizando...'); if(salvamentoPendente) salvarNuvem(); });
+  document.getElementById('copiaAtiva').onchange=e=>{
+    if(!CLOUD.uid || !CLOUD.pronto)return;
+    const chave=chaveCopia(CLOUD.uid);
+    try{
+      localStorage.setItem(chave+':ativa',e.target.checked?'1':'0');
+      if(!e.target.checked){localStorage.removeItem(chave);document.getElementById('ultimaCopia').hidden=true;}
+    }catch{e.target.checked=false;alert('Não foi possível configurar a cópia local.');}
+  };
+  document.getElementById('ultimaCopia').onclick=()=>{
+    if(!CLOUD.uid || !CLOUD.pronto)return;
+    try{
+      const copia=JSON.parse(localStorage.getItem(chaveCopia(CLOUD.uid)));
+      if(!copia)throw Error();
+      baixarCopia(copia,'gestor_anterior_'+copia.exportadoEm.slice(0,10));
+    }catch{alert('Cópia não disponível neste aparelho.');}
+  };
+  window.addEventListener('offline',()=>{if(CLOUD.pronto)mostrarStatusSincronizacao('error','Sem conexão. Confira a sincronização antes de sair.');});
+  window.addEventListener('online',()=>{if(salvamentoPendente)tentarDeNovo();else if(CLOUD.pronto)mostrarStatusSincronizacao('saved','Conexão restabelecida.');});
   window.addEventListener('beforeunload',e=>{ if(salvamentoPendente){ e.preventDefault(); e.returnValue=''; } });
   document.getElementById('btnMenuMobile').addEventListener('click', ()=>{
     document.querySelector('.sidebar').classList.toggle('mobile-open');
@@ -3015,11 +3104,11 @@ function bindGlobalUI(){
     e.preventDefault(); const cliente=APP.clientes.find(c=>c.id===document.getElementById('notaCliente').value); const inicio=document.getElementById('notaDataInicio').value; const fim=document.getElementById('notaDataFim').value; const descricao=document.getElementById('notaDescricao').value.trim(); if(!cliente || !inicio || !fim || inicio>fim) return;
     const diarias=APP.diarias.filter(d=>d.clienteId===cliente.id && d.data>=inicio && d.data<=fim).sort((a,b)=>a.data.localeCompare(b.data));
     if(!diarias.length){ alert('Não há diárias deste cliente no período selecionado.'); return; }
-    const total=diarias.reduce((s,d)=>s+Number(d.valor||0),0);
-    const itens=diarias.map(d=>`<tr><td>${formatDate(d.data)}</td><td>${escapeHtml(d.local||'Serviço prestado')}</td><td>${formatMoney(d.valor)}</td><td>${d.obs ? escapeHtml(d.obs) : '—'}</td></tr>`).join('');
+    const {total,recebido,pendente}=totaisDiarias(diarias);
+    const itens=diarias.map(d=>`<tr><td>${formatDate(d.data)}</td><td>${escapeHtml(d.local||'Serviço prestado')}</td><td>${formatMoney(d.valor)}</td><td>${formatMoney(valorRecebido(d))}</td><td>${formatMoney(valorPendente(d))}</td><td>${d.obs ? escapeHtml(d.obs) : '—'}</td></tr>`).join('');
     const recebimento = APP.perfil.pix ? `<p class="recebimento"><b>PIX:</b> ${escapeHtml(APP.perfil.pix)}${APP.perfil.banco ? `<br><b>Banco:</b> ${escapeHtml(APP.perfil.banco)} · Agência: ${escapeHtml(APP.perfil.agencia||'-')} · Conta: ${escapeHtml(APP.perfil.conta||'-')}` : ''}</p>` : '';
     const nomeArquivo = `demonstrativo_${APP.perfil.nome||'MEI'}_${inicio}_a_${fim}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'');
-    const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(nomeArquivo)}</title><style>@page{margin:18mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;font-size:12px;line-height:1.45}h1{font-size:22px;margin:0 0 20px;border-bottom:2px solid #111;padding-bottom:10px}.partes{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}.bloco{border:1px solid #aaa;padding:12px;border-radius:4px}.bloco h2{font-size:12px;letter-spacing:.6px;margin:0 0 8px;text-transform:uppercase}.periodo{margin:14px 0}.recebimento{border-top:1px solid #ccc;padding-top:10px}table{width:100%;border-collapse:collapse;margin-top:12px}th{background:#efefef;text-align:left;font-size:10px;text-transform:uppercase}th,td{border:1px solid #bbb;padding:8px;vertical-align:top}.total{text-align:right;font-size:16px;font-weight:bold;margin:14px 0}@media print{body{margin:0}.no-print{display:none}}</style></head><body><h1>Pré-nota de serviço</h1><div class="partes"><div class="bloco"><h2>Dados do cobrador</h2><b>${escapeHtml(APP.perfil.nome||'MEI')}</b><br>CNPJ: ${escapeHtml(APP.perfil.cnpj||'-')}<br>${escapeHtml(APP.perfil.funcao||'')}<br>${escapeHtml(APP.perfil.endereco||'')}</div><div class="bloco"><h2>Dados do contratante</h2><b>${escapeHtml(cliente.nome)}</b><br>Documento: ${escapeHtml(cliente.documento||'-')}<br>E-mail: ${escapeHtml(cliente.email||'-')}<br>${escapeHtml(cliente.endereco||'')}</div></div><div class="periodo"><b>Período:</b> ${formatDate(inicio)} a ${formatDate(fim)}${descricao ? `<br><b>Descrição geral:</b> ${escapeHtml(descricao)}` : ''}</div><table><thead><tr><th>Data</th><th>Local / serviço</th><th>Valor</th><th>Observação</th></tr></thead><tbody>${itens}</tbody></table><p class="total">Total: ${formatMoney(total)}</p>${recebimento}<p><small>Documento de conferência. A nota fiscal oficial deve ser emitida no sistema autorizado pela prefeitura.</small></p></body></html>`;
+    const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(nomeArquivo)}</title><style>@page{margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;font-size:12px;line-height:1.45}h1{font-size:22px;margin:0 0 20px;border-bottom:2px solid #111;padding-bottom:10px}.partes{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}.bloco{border:1px solid #aaa;padding:12px;border-radius:4px}.bloco h2{font-size:12px;letter-spacing:.6px;margin:0 0 8px;text-transform:uppercase}.periodo{margin:14px 0}.recebimento{border-top:1px solid #ccc;padding-top:10px}table{width:100%;border-collapse:collapse;margin-top:12px}th{background:#efefef;text-align:left;font-size:10px;text-transform:uppercase}th,td{border:1px solid #bbb;padding:8px;vertical-align:top;overflow-wrap:anywhere}.total{text-align:right;font-size:16px;font-weight:bold;margin:14px 0}@media print{body{margin:0}.no-print{display:none}}</style></head><body><h1>Pré-nota de serviço</h1><div class="partes"><div class="bloco"><h2>Dados do cobrador</h2><b>${escapeHtml(APP.perfil.nome||'MEI')}</b><br>CNPJ: ${escapeHtml(APP.perfil.cnpj||'-')}<br>${escapeHtml(APP.perfil.funcao||'')}<br>${escapeHtml(APP.perfil.endereco||'')}</div><div class="bloco"><h2>Dados do contratante</h2><b>${escapeHtml(cliente.nome)}</b><br>Documento: ${escapeHtml(cliente.documento||'-')}<br>E-mail: ${escapeHtml(cliente.email||'-')}<br>${escapeHtml(cliente.endereco||'')}</div></div><div class="periodo"><b>Período:</b> ${formatDate(inicio)} a ${formatDate(fim)}${descricao ? `<br><b>Descrição geral:</b> ${escapeHtml(descricao)}` : ''}</div><table><thead><tr><th>Data</th><th>Local / serviço</th><th>Valor</th><th>Recebido</th><th>A receber</th><th>Observação</th></tr></thead><tbody>${itens}</tbody></table><p class="total">${diarias.length} diária(s) · Total bruto: ${formatMoney(total)}<br>Já recebido: ${formatMoney(recebido)}<br>Saldo a receber: ${formatMoney(pendente)}</p>${pendente>0?recebimento:"Pagamento integral confirmado."}<p><small>Documento de conferência. A nota fiscal oficial deve ser emitida no sistema autorizado pela prefeitura.</small></p></body></html>`;
     const demonstrativoHtml = html.replace('<h1>Pré-nota de serviço</h1>','<h1>Demonstrativo de serviços</h1>');
     const janela=window.open('', '_blank'); if(!janela){ alert('Permita pop-ups para abrir o demonstrativo e salvá-lo como PDF.'); return; } janela.document.write(demonstrativoHtml); janela.document.close(); janela.focus(); setTimeout(()=>janela.print(), 350); document.getElementById('modalNota').classList.remove('open');
   });
@@ -3033,9 +3122,9 @@ function carregarDemonstracao(){
   const hoje = new Date();
   const iso = deslocamento => { const d=new Date(hoje); d.setDate(d.getDate()+deslocamento); return toISODate(d); };
   APP.diarias = [
-    {id:'demo-1',data:iso(-2),local:'Aurora Eventos',valor:480,valorRecebido:0,status:'pendente',dataRecebimento:iso(5),obs:'Montagem de evento'},
-    {id:'demo-2',data:iso(1),local:'Estúdio Horizonte',valor:650,valorRecebido:0,status:'pendente',dataRecebimento:iso(8),obs:'Produção diária'},
-    {id:'demo-3',data:iso(4),local:'Palco Vivo',valor:390,valorRecebido:390,status:'pago',dataRecebimento:iso(4),recebidoEm:iso(4),obs:'Apoio técnico'}
+    {id:'demo-1',clienteId:'cliente-demo-1',data:iso(-2),local:'Aurora Eventos',valor:480,valorRecebido:0,status:'pendente',dataRecebimento:iso(5),obs:'Montagem de evento'},
+    {id:'demo-2',clienteId:'cliente-demo-2',data:iso(1),local:'Estúdio Horizonte',valor:650,valorRecebido:300,status:'parcial',recebidoEm:iso(0),dataRecebimento:iso(8),obs:'Produção diária'},
+    {id:'demo-3',clienteId:'cliente-demo-3',data:iso(4),local:'Palco Vivo',valor:390,valorRecebido:390,status:'pago',dataRecebimento:iso(4),recebidoEm:iso(4),obs:'Apoio técnico'}
   ];
   APP.clientes = [
     {id:'cliente-demo-1',nome:'Aurora Eventos',documento:'12.345.678/0001-00',email:'contato@auroraeventos.com'},
