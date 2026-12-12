@@ -13,12 +13,16 @@ const salesEnabled=defineBoolean('BILLING_V2_ENABLED',{default:false});
 const publicKey=defineString('MERCADOPAGO_PUBLIC_KEY',{default:''});
 const planId=defineString('MERCADOPAGO_PLAN_ID',{default:''});
 const collectorId=defineString('MERCADOPAGO_COLLECTOR_ID',{default:''});
+const testSellerMode=defineBoolean('MERCADOPAGO_TEST_SELLER_MODE',{default:false});
+const testSellerId=defineString('MERCADOPAGO_TEST_SELLER_ID',{default:''});
 const REGION='southamerica-east1';
 const validId=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 
 async function providerRequest(path,method='GET',body,idempotencyKey,requireTest=true){
   const token=accessToken.value();
-  if(requireTest && !/^TEST-/.test(token)) throw new HttpsError('failed-precondition','A integracao exige credencial de teste durante a homologacao.');
+  const configuredTestSeller=String(testSellerId.value()||'');
+  const expectedTestSeller=Boolean(testSellerMode.value()) && /^\d{1,20}$/.test(configuredTestSeller) && configuredTestSeller===String(collectorId.value()||'');
+  if(requireTest && !/^TEST-/.test(token) && !expectedTestSeller) throw new HttpsError('failed-precondition','A integracao exige credencial de teste durante a homologacao.');
   const headers={Authorization:`Bearer ${token}`};
   if(body!==undefined) headers['Content-Type']='application/json';
   if(idempotencyKey) headers['X-Idempotency-Key']=idempotencyKey;
@@ -77,9 +81,13 @@ exports.webhookMercadoPago=onRequest({region:REGION,secrets:[accessToken,webhook
   if(req.method!=='POST'){res.status(405).send('method not allowed');return;}
   const type=String(req.query?.type||req.body?.type||'');
   const id=String(req.query?.['data.id']||req.body?.data?.id||'');
-  try{
-    WebhookSignatureValidator.validate({xSignature:req.headers['x-signature'],xRequestId:req.headers['x-request-id'],dataId:id,secret:webhookSecret.value()});
-  }catch{res.status(401).send('invalid signature');return;}
+  const signatureInput={xSignature:req.headers['x-signature'],xRequestId:req.headers['x-request-id'],dataId:id};
+  const secrets=String(webhookSecret.value()||'').split(/\r?\n/).map(secret=>secret.trim()).filter(Boolean);
+  let signatureValid=false;
+  for(const secret of secrets){
+    try{WebhookSignatureValidator.validate({...signatureInput,secret});signatureValid=true;break;}catch{}
+  }
+  if(!signatureValid){res.status(401).send('invalid signature');return;}
   if(!validId(id) || !['subscription_preapproval','subscription_authorized_payment','payment'].includes(type)){res.status(200).send('ignored');return;}
   try{
     let processed=true;
@@ -97,3 +105,4 @@ exports.webhookMercadoPago=onRequest({region:REGION,secrets:[accessToken,webhook
     res.status(500).send('error');
   }
 });
+
