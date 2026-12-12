@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Cada usuário acessa somente o próprio documento de dados.
+    // Conta nova aguarda cartao; somente o backend concede trial e periodo pago.
+    match /usuarios/{uid} {
+      function dono() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      // Claim emitida somente por operacao privilegiada, limitada ao proprio documento.
+      function isencaoTrialDaPropriaConta() {
+        return dono() && request.auth.token.get('gestorTrialExempt', false) == true;
+      }
+
+      function possuiAssinatura(dados) {
+        return dados.keys().hasAll(['assinatura']);
+      }
+
+      function testeInicialValido(dados) {
+        return dados.assinatura is map
+          && dados.assinatura.versao is int
+          && ((dados.assinatura.keys().hasOnly(['versao', 'oferta', 'plano', 'criadoEm'])
+              && dados.assinatura.plano == 'aguardando_cartao')
+            || (dados.assinatura.keys().hasOnly(['versao', 'oferta', 'plano', 'criadoEm', 'status'])
+              && dados.assinatura.plano == 'mensal'
+              && dados.assinatura.status == 'aguardando_cartao'))
+          && dados.assinatura.versao == 2
+          && dados.assinatura.oferta == 'trial7-v1'
+          && dados.assinatura.criadoEm == request.time;
+      }
+
+      function acessoAtivo() {
+        let assinatura = resource.data.assinatura;
+        return assinatura is map && (
+          assinatura.get('versao', 0) == 2
+          ? ((assinatura.plano == 'teste'
+              && assinatura.testeIniciadoEm is timestamp
+              && assinatura.testeTerminaEm is timestamp
+              && assinatura.testeTerminaEm <= assinatura.testeIniciadoEm + duration.value(7, 'd')
+              && request.time >= assinatura.testeIniciadoEm
+              && request.time < assinatura.testeTerminaEm)
+            || (assinatura.plano == 'mensal'
+              && assinatura.acessoAte is timestamp && request.time < assinatura.acessoAte))
+          : (assinatura.keys().hasAny(['status','expiraEm'])
+            ? (assinatura.status in ['trial','ativa','cancelada']
+              && assinatura.expiraEm is timestamp && request.time < assinatura.expiraEm)
+            // Apenas o modelo original, sem versao, usa mensal sem prazo ou teste de 24 h.
+            : (!assinatura.keys().hasAny(['versao','oferta','acessoAte','testeTerminaEm'])
+              && (assinatura.plano == 'mensal'
+                || (assinatura.plano == 'teste'
+                  && assinatura.testeIniciadoEm is timestamp
+                  && request.time >= assinatura.testeIniciadoEm
+                  && request.time < assinatura.testeIniciadoEm + duration.value(1, 'd'))))));
+      }
+
+      function perfilValido(p) {
+        let dias = p.get('diasTrabalho', []);
+        return p.keys().hasOnly([
+          'nome', 'email', 'telefone', 'funcao', 'endereco',
+          'cnpj', 'pix', 'banco', 'agencia', 'conta',
+          'tema', 'idioma', 'regiao', 'fotoUrl', 'nomeNegocio',
+          'atividade', 'cidade', 'uf', 'notificarEmail', 'notificarPush',
+          'notificarSms', 'doisFatores', 'valorDiariaCentavos', 'objetivoMensalCentavos', 'limiteDasCentavos',
+          'diasTrabalho'
+        ])
+          && p.get('nome', '').matches('(?s)^.{0,120}$')
+          && p.get('email', '').matches('(?s)^.{0,254}$')
+          && p.get('telefone', '').matches('(?s)^.{0,30}$')
+          && p.get('funcao', '').matches('(?s)^.{0,120}$')
+          && p.get('endereco', '').matches('(?s)^.{0,500}$')
+          && p.get('cnpj', '').matches('(?s)^.{0,18}$')
+          && p.get('pix', '').matches('(?s)^.{0,254}$')
+          && p.get('banco', '').matches('(?s)^.{0,120}$')
+          && p.get('agencia', '').matches('(?s)^.{0,40}$')
+          && p.get('conta', '').matches('(?s)^.{0,60}$')
+          && p.get('tema', '').matches('(?s)^.{0,32}$')
+          && p.get('idioma', '').matches('(?s)^.{0,80}$')
+          && p.get('regiao', '').matches('(?s)^.{0,80}$')
+          && (!('fotoUrl' in p) || (p.fotoUrl is string && p.fotoUrl.size() <= 2048))
+          && p.get('nomeNegocio', '').matches('(?s)^.{0,120}$')
+          && p.get('atividade', '').matches('(?s)^.{0,120}$')
+          && p.get('cidade', '').matches('(?s)^.{0,80}$')
+          && p.get('uf', '').matches('(?s)^.{0,2}$')
+          && p.get('notificarEmail', false) is bool
+          && p.get('notificarPush', false) is bool
+          && p.get('notificarSms', false) is bool
+          && p.get('doisFatores', false) is bool
+          && (!('valorDiariaCentavos' in p) || (p.valorDiariaCentavos is int && p.valorDiariaCentavos >= 0 && p.valorDiariaCentavos <= 100000000))
+          && (!('objetivoMensalCentavos' in p) || (p.objetivoMensalCentavos is int && p.objetivoMensalCentavos >= 0 && p.objetivoMensalCentavos <= 100000000))
+          && (!('limiteDasCentavos' in p) || (p.limiteDasCentavos is int && p.limiteDasCentavos >= 0 && p.limiteDasCentavos <= 1000000000))
+          && dias is list && dias.size() <= 7 && dias.hasOnly([0,1,2,3,4,5,6]);
+      }
+
+      function tutorialValido(t) {
+        return t is map && t.keys().hasOnly(['concluido','etapaAtual','relatoriosVisto','pausado'])
+          && t.concluido is bool && t.relatoriosVisto is bool && t.get('pausado', false) is bool
+          && t.etapaAtual in ['boasVindas','perfil','financeiro','cliente','diaria','dashboard',
+            'tourReceber','tourProximas','tourContas','tourRelatorios'];
+      }
+
+      function legadoValido(d) {
+        return (!('criadoEm' in d) || d.criadoEm is timestamp || (d.criadoEm is string && d.criadoEm.size() <= 80))
+          && (!('nome' in d) || (d.nome is string && d.nome.size() <= 120))
+          && (!('email' in d) || (d.email is string && d.email.size() <= 254))
+          && (!('telefone' in d) || (d.telefone is string && d.telefone.size() <= 30))
+          && (!('fotoUrl' in d) || (d.fotoUrl is string && d.fotoUrl.size() <= 2048))
+          && (!('lancamentos' in d) || (d.lancamentos is list && d.lancamentos.size() <= 5000))
+          && (!('categorias' in d) || (d.categorias is list && d.categorias.size() <= 5000))
+          && (!('metas' in d) || (d.metas is list && d.metas.size() <= 5000))
+          && (!('configuracoes' in d) || (d.configuracoes is map && d.configuracoes.size() <= 100));
+      }
+
+      function dadosBasicosValidos() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['schemaVersion','revisao','diarias','contasFixas','eventos','clientes',
+            'perfil','caixa','assinatura','recursos','personalizacao','onboarding','atualizadoEm','criadoEm',
+            'nome','email','telefone','fotoUrl','lancamentos','categorias','metas','configuracoes'])
+          && (!('atualizadoEm' in d) || d.atualizadoEm == request.time
+            || (resource != null && d.atualizadoEm == resource.data.atualizadoEm))
+          && (!d.keys().hasAny(['criadoEm','nome','email','telefone','fotoUrl','lancamentos','categorias','metas','configuracoes'])
+            || legadoValido(d))
+          && (!('onboarding' in d) || tutorialValido(d.onboarding))
+          && d.diarias is list
+          && d.contasFixas is list
+          && d.eventos is list
+          && d.get('clientes', []) is list && (d.schemaVersion == 2 || 'clientes' in d)
+          && d.perfil is map && perfilValido(d.perfil)
+          && d.schemaVersion is int
+          && d.schemaVersion in [1,2] && (d.schemaVersion == 1 || d.contasFixas.size() <= 1000)
+          && d.revisao is int
+          && d.revisao >= 1
+          && d.diarias.size() <= 5000
+          && d.contasFixas.size() <= 5000
+          && d.eventos.size() <= 5000
+          && d.get('clientes', []).size() <= 5000
+          && recursosValidos(request.resource.data)
+          && personalizacaoValida(request.resource.data)
+          && (!('caixa' in d) || caixaValido(d.caixa));
+      }
+
+      // O caixa continua opcional para preservar documentos anteriores. As Rules
+      // limitam o formato externo; cada ajuste e normalizado e validado no cliente.
+      function caixaValido(c) {
+        return c is map
+          && c.keys().hasOnly(['saldoInicial','ajustes','saldoInicialCentavos','atualizadoEm','schemaVersion'])
+          && (!('saldoInicial' in c) || ('ajustes' in c && c.saldoInicial is number
+            && c.saldoInicial >= -1000000000000 && c.saldoInicial <= 1000000000000))
+          && (!('ajustes' in c) || (c.ajustes is list && c.ajustes.size() <= 500))
+          && (c.keys().hasAny(['schemaVersion','atualizadoEm','saldoInicialCentavos'])
+            ? (c.saldoInicialCentavos is int && c.saldoInicialCentavos >= -100000000000
+              && c.saldoInicialCentavos <= 100000000000 && c.atualizadoEm is string && c.atualizadoEm.size() <= 80
+              && (!('schemaVersion' in c) || (c.schemaVersion is int && c.schemaVersion == 1)))
+            : 'ajustes' in c);
+      }
+
+      function recursosValidos(dados) {
+        return !dados.keys().hasAny(['recursos']) || (
+          dados.recursos is map
+          && dados.recursos.keys().hasOnly(['personalizacaoPro','schemaVersion'])
+          && dados.recursos.get('schemaVersion', 1) is int && dados.recursos.get('schemaVersion', 1) == 1
+          && dados.recursos.personalizacaoPro is bool
+        );
+      }
+
+      function personalizacaoValida(dados) {
+        return !dados.keys().hasAny(['personalizacao']) || (
+          dados.personalizacao is map
+          && dados.personalizacao.keys().hasOnly(['schemaVersion', 'preset', 'corPrincipal', 'intensidade'])
+          && dados.personalizacao.schemaVersion is int && dados.personalizacao.schemaVersion == 1
+          && dados.personalizacao.preset in ['clean', 'moderno', 'neon']
+          && dados.personalizacao.corPrincipal is string
+          && dados.personalizacao.corPrincipal.matches('^#[0-9A-F]{6}$')
+          && dados.personalizacao.intensidade is int
+          && dados.personalizacao.intensidade >= 25
+          && dados.personalizacao.intensidade <= 100
+        );
+      }
+
+      function temaInicial(d, moderno) {
+        let t = d.personalizacao;
+        return t.intensidade == 70 && ((t.preset == 'clean' && t.corPrincipal == '#14B8A6')
+          || (moderno && t.preset == 'moderno' && t.corPrincipal == '#22D3EE'));
+      }
+
+      function recursosProtegidos() {
+        return ('recursos' in resource.data && 'recursos' in request.resource.data
+            && request.resource.data.recursos == resource.data.recursos)
+          || (resource.data.get('recursos', {}).get('personalizacaoPro', false) == false
+            && request.resource.data.get('recursos', {}).get('personalizacaoPro', false) == false);
+      }
+
+      function personalizacaoPermitida() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personalizacao'])
+          || (!('personalizacao' in resource.data) && temaInicial(request.resource.data, false))
+          || (resource.data.keys().hasAll(['recursos'])
+            && resource.data.recursos.personalizacaoPro == true);
+      }
+
+      function revisaoAvancaUmaVez() {
+        return (!resource.data.keys().hasAll(['revisao']) && request.resource.data.revisao == 1)
+          || (resource.data.keys().hasAll(['revisao'])
+            && request.resource.data.revisao == resource.data.revisao + 1);
+      }
+
+      allow read: if dono();
+allow create: if dono() && (
+        resource == null && request.resource.data.revisao == 1
+        && request.resource.data.get('criadoEm', request.time) == request.time
+        && (!('personalizacao' in request.resource.data) || temaInicial(request.resource.data, true))
+        // Cadastros anteriores a Fase 5 nao enviam recursos; ausencia nao concede PRO.
+        && (!request.resource.data.keys().hasAny(['recursos'])
+          || request.resource.data.recursos.personalizacaoPro == false)
+        && testeInicialValido(request.resource.data)
+        ? dadosBasicosValidos() : false);
+      allow update: if dono() && (
+        resource != null && revisaoAvancaUmaVez()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['criadoEm'])
+        && recursosProtegidos()
+        && personalizacaoPermitida()
+        && ((!possuiAssinatura(resource.data) && testeInicialValido(request.resource.data))
+        || (possuiAssinatura(resource.data)
+          && request.resource.data.assinatura == resource.data.assinatura
+          && (isencaoTrialDaPropriaConta() || acessoAtivo())))
+        ? dadosBasicosValidos() : false
+      );
+      allow delete: if false;
+    }
+  }
+}

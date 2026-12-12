@@ -1,0 +1,67 @@
+(function(root){
+  const ETAPAS=['boasVindas','perfil','financeiro','cliente','diaria','dashboard','tourReceber','tourProximas','tourContas','tourRelatorios'];
+  let opcoes=null,estado=null,pausado=false,destaque=null,formularioAberto=false;
+  function normalizar(valor){ const atual=valor&&typeof valor==='object'?valor:{}; return {concluido:Boolean(atual.concluido),etapaAtual:ETAPAS.includes(atual.etapaAtual)?atual.etapaAtual:'boasVindas',relatoriosVisto:Boolean(atual.relatoriosVisto),pausado:Boolean(atual.pausado)}; }
+  function estilos(){
+    if(document.getElementById('onboardingStyles')) return;
+    const style=document.createElement('style'); style.id='onboardingStyles'; style.textContent=`
+      .onboarding-welcome{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:20px;background:rgba(2,5,15,.78);backdrop-filter:blur(7px)}
+      .onboarding-welcome[hidden],.onboarding-coach[hidden],.onboarding-progress[hidden]{display:none}.onboarding-card{width:min(100%,480px);max-height:calc(100dvh - 32px);overflow:auto;padding:28px;border:1px solid rgba(0,240,255,.35);border-radius:8px;background:var(--bg2);box-shadow:0 28px 70px rgba(0,0,0,.5)}
+      .onboarding-card h2,.onboarding-coach h3{margin:0 0 8px}.onboarding-card p,.onboarding-coach p{color:var(--muted);line-height:1.6}.onboarding-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}.onboarding-actions .btn{flex:1;min-width:140px}
+      .onboarding-coach{position:fixed;z-index:1050;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:min(370px,calc(100% - 36px));max-height:min(460px,calc(100dvh - 110px));overflow:auto;padding:20px;border:1px solid rgba(0,240,255,.42);border-radius:8px;background:var(--bg2);box-shadow:0 20px 55px rgba(0,0,0,.48)}
+      .onboarding-coach-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.onboarding-close{width:38px;height:38px;flex:0 0 38px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:23px;cursor:pointer}.onboarding-close:hover{background:rgba(255,255,255,.07);color:#fff}.onboarding-step{color:var(--cyan);font-size:11px;font-weight:800;text-transform:uppercase}.onboarding-known{padding:11px;border-radius:6px;background:rgba(255,255,255,.045);color:var(--text);font-size:12px;overflow-wrap:anywhere}
+      .onboarding-highlight{position:relative;z-index:40;outline:3px solid var(--cyan);outline-offset:4px;box-shadow:0 0 0 7px rgba(0,240,255,.12)}.onboarding-progress{position:fixed;z-index:1000;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:min(270px,calc(100% - 28px));padding:14px;border:1px solid var(--border);border-radius:8px;background:rgba(11,18,48,.97);box-shadow:0 16px 40px rgba(0,0,0,.38)}
+      .onboarding-progress strong{font-size:13px}.onboarding-list{display:grid;gap:6px;margin:10px 0;font-size:12px}.onboarding-done{color:#9ff5c5}.onboarding-todo{color:var(--muted)}.onboarding-progress-actions{display:flex;gap:7px}.onboarding-progress .btn{min-height:34px;padding:7px 9px;font-size:11px;flex:1}
+      @media(max-width:640px){.onboarding-welcome{place-items:start center;padding:16px;padding-top:max(16px,env(safe-area-inset-top))}.onboarding-card{padding:23px 18px}.onboarding-coach{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:calc(100% - 20px);max-height:min(220px,calc(100dvh - 92px));padding:10px 12px}.onboarding-coach h3{font-size:15px;margin-bottom:0}.onboarding-coach p{display:none}.onboarding-coach .onboarding-actions{margin-top:8px}.onboarding-coach .onboarding-actions .btn{min-width:110px;min-height:40px;padding:8px}.onboarding-step{font-size:9px}.onboarding-progress{left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));width:calc(100% - 20px)}}`;
+    document.head.appendChild(style);
+  }
+  function elementos(){
+    if(document.getElementById('onboardingWelcome')) return;
+    document.body.insertAdjacentHTML('beforeend',`<div class="onboarding-welcome" id="onboardingWelcome" hidden><div class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboardingWelcomeTitle"><h2 id="onboardingWelcomeTitle">Bem-vindo ao Gestor</h2><p>Vamos configurar sua conta e mostrar o básico.</p><div class="onboarding-actions"><button class="btn btn-green" id="onboardingStart">Começar</button><button class="btn btn-outline" id="onboardingSkip">Pular por enquanto</button></div></div></div><aside class="onboarding-coach" id="onboardingCoach" aria-live="polite" hidden></aside><aside class="onboarding-progress" id="onboardingProgress" hidden></aside>`);
+    document.getElementById('onboardingStart').addEventListener('click',()=>avancar('perfil')); document.getElementById('onboardingSkip').addEventListener('click',pausar);
+  }
+  function salvar(){ opcoes.setState({...estado}); opcoes.saveState(); renderProgresso(); }
+  function limparDestaque(){ destaque?.classList.remove('onboarding-highlight'); destaque=null; }
+  function destacar(seletor){ limparDestaque(); destaque=document.querySelector(seletor); destaque?.classList.add('onboarding-highlight'); destaque?.scrollIntoView({behavior:'smooth',block:'center'}); }
+  function avancar(etapa){ estado.etapaAtual=etapa; estado.pausado=false; pausado=false; salvar(); render(); }
+  function avancarAposEvento(etapa){ estado.etapaAtual=etapa; estado.pausado=false; pausado=false; salvar(); setTimeout(render,0); }
+  function pausar(){ pausado=true; estado.pausado=true; limparDestaque(); document.getElementById('onboardingWelcome').hidden=true; document.getElementById('onboardingCoach').hidden=true; salvar(); }
+  function concluir(){ estado.concluido=true; estado.relatoriosVisto=true; estado.pausado=false; pausado=false; limparDestaque(); salvar(); document.getElementById('onboardingCoach').hidden=true; opcoes.navigate('dashboard'); }
+  function botao(texto,acao,classe='btn-green'){ return `<button class="btn ${classe}" type="button" data-onboarding-action="${acao}">${texto}</button>`; }
+  function suspenderParaFormulario(){ formularioAberto=true; limparDestaque(); document.getElementById('onboardingCoach').hidden=true; document.getElementById('onboardingProgress').hidden=true; }
+  function retomarFormulario(){ if(!opcoes)return false; formularioAberto=false; estado=normalizar(opcoes.state()); pausado=estado.pausado; render(); return true; }
+  function sincronizar(){ if(!opcoes)return false; estado=normalizar(opcoes.state()); pausado=estado.pausado; if(!formularioAberto)render(); return true; }
+  function mostrarCoach(titulo,texto,acoes,passo,seletor){
+    const coach=document.getElementById('onboardingCoach'); document.getElementById('onboardingWelcome').hidden=true; document.getElementById('onboardingProgress').hidden=true;
+    coach.innerHTML=`<div class="onboarding-coach-head"><div><div class="onboarding-step">${passo}</div><h3>${titulo}</h3></div><button class="onboarding-close" type="button" aria-label="Pausar tutorial">×</button></div><p>${texto}</p><div class="onboarding-actions">${acoes}</div>`;
+    coach.hidden=false; coach.querySelector('.onboarding-close').addEventListener('click',pausar); coach.querySelectorAll('[data-onboarding-action]').forEach(item=>item.addEventListener('click',()=>acao(item.dataset.onboardingAction))); if(seletor)setTimeout(()=>destacar(seletor),50);else limparDestaque();
+  }
+  function acao(nome){
+    if(nome==='perfilOk')avancar('financeiro'); if(nome==='editarPerfil'){suspenderParaFormulario();opcoes.openProfile();} if(nome==='financeiro'){suspenderParaFormulario();opcoes.openProfile();setTimeout(()=>document.getElementById('perfilPix')?.focus(),80);} if(nome==='pularFinanceiro')avancar('cliente'); if(nome==='cliente'){suspenderParaFormulario();opcoes.openClient();} if(nome==='diaria'){suspenderParaFormulario();opcoes.openDaily();} if(nome==='tour')avancar('tourReceber'); if(nome==='tourProximas')avancar('tourProximas'); if(nome==='tourContas')avancar('tourContas'); if(nome==='tourRelatorios')avancar('tourRelatorios'); if(nome==='concluir')concluir();
+  }
+  function render(){
+    if(!opcoes||estado.concluido||pausado){renderProgresso();return;} let corrigido=false; if(estado.etapaAtual==='cliente'&&opcoes.hasClient()){estado.etapaAtual='diaria';corrigido=true;} if(estado.etapaAtual==='diaria'&&opcoes.hasDaily()){estado.etapaAtual='dashboard';corrigido=true;} if(corrigido)salvar();
+    if(estado.etapaAtual==='boasVindas'){document.getElementById('onboardingWelcome').hidden=false;document.getElementById('onboardingCoach').hidden=true;return;}
+    if(estado.etapaAtual==='perfil'){const p=opcoes.profile();mostrarCoach('Confira seu perfil',`Seu nome e WhatsApp vieram do cadastro.<div class="onboarding-known"><strong>${opcoes.escape(p.nome||'Nome não informado')}</strong><br>${opcoes.escape(p.telefone||'WhatsApp não informado')}</div>`,botao('Está tudo certo','perfilOk')+botao('Editar perfil','editarPerfil','btn-outline'),'Etapa 1 de 5');return;}
+    if(estado.etapaAtual==='financeiro'){opcoes.navigate('configuracoes');mostrarCoach('Dados para recebimento','PIX e banco ajudam na pré-nota, mas você pode preencher depois.',botao('Preencher agora','financeiro')+botao('Pular','pularFinanceiro','btn-outline'),'Etapa 2 de 5','#btnEditarPagamento');return;}
+    if(estado.etapaAtual==='cliente'){opcoes.navigate('projetos');mostrarCoach('Cadastre seu primeiro cliente','Use o cadastro normal do sistema. O tutorial continuará somente depois que você salvar.',botao('Cadastrar cliente','cliente'),'Etapa 3 de 5','#btnCadastrarCliente');return;}
+    if(estado.etapaAtual==='diaria'){if(!opcoes.hasClient()){avancar('cliente');return;}opcoes.navigate('diarias');mostrarCoach('Registre a primeira diária','Selecione o cliente, informe valor e data e salve no formulário normal.',botao('Cadastrar diária','diaria'),'Etapa 4 de 5','#btnNovaDiariaPage');return;}
+    if(estado.etapaAtual==='dashboard'){opcoes.navigate('dashboard');mostrarCoach('Pronto!','Seu primeiro trabalho já está sendo acompanhado.',botao('Conhecer o painel','tour')+botao('Concluir agora','concluir','btn-outline'),'Etapa 5 de 5');return;}
+    if(estado.etapaAtual==='tourReceber'){opcoes.navigate('dashboard');mostrarCoach('Valores a receber','O cartão Pendente mostra quanto ainda precisa entrar.',botao('Próximo','tourProximas'),'Tour rápido','[data-onboarding-id="valores-receber"]');return;}
+    if(estado.etapaAtual==='tourProximas'){opcoes.navigate('dashboard');mostrarCoach('Próximas diárias e recebimentos','Aqui você acompanha as datas previstas dos próximos pagamentos.',botao('Próximo','tourContas'),'Tour rápido','[data-onboarding-id="proximos-recebimentos"]');return;}
+    if(estado.etapaAtual==='tourContas'){opcoes.navigate('contasfixas');mostrarCoach('Contas','Use esta área para acompanhar despesas e vencimentos.',botao('Próximo','tourRelatorios'),'Tour rápido','[data-page="contasfixas"]');return;}
+    if(estado.etapaAtual==='tourRelatorios'){estado.relatoriosVisto=true;salvar();opcoes.navigate('relatorios');mostrarCoach('Relatórios','Veja receitas, despesas e o resultado do período.',botao('Concluir tutorial','concluir'),'Tour rápido','[data-page="relatorios"]');}
+  }
+  function renderProgresso(){
+    if(!opcoes)return; const caixa=document.getElementById('onboardingProgress'); const itens=[['Conta criada',true],['Primeiro cliente',opcoes.hasClient()],['Primeira diária',opcoes.hasDaily()],['Dados financeiros',opcoes.hasFinancial()],['Conhecer relatórios',estado.relatoriosVisto]];
+    if(estado.concluido||!pausado){caixa.innerHTML='';caixa.hidden=true;return;}
+    const feitos=itens.filter(([,feito])=>feito).length;
+    caixa.innerHTML=`<strong>Primeiros passos: ${feitos}/${itens.length}</strong><div class="onboarding-progress-actions"><button class="btn btn-cyan" data-progress="continuar">Continuar tutorial</button><button class="btn btn-outline" data-progress="ocultar">Ocultar</button></div>`; caixa.hidden=false;
+    caixa.querySelector('[data-progress="continuar"]')?.addEventListener('click',()=>{pausado=false;estado.pausado=false;salvar();render();}); caixa.querySelector('[data-progress="ocultar"]')?.addEventListener('click',()=>caixa.hidden=true);
+  }
+  function init(config){opcoes=config;estado=normalizar(config.state());pausado=estado.pausado;config.setState({...estado});estilos();elementos();renderProgresso();render();}
+  function destroy(){limparDestaque();['onboardingWelcome','onboardingCoach','onboardingProgress'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});opcoes=null;estado=null;pausado=false;formularioAberto=false;}
+  function refazer(){if(!opcoes)return false;estado={concluido:false,etapaAtual:'boasVindas',relatoriosVisto:false,pausado:false};pausado=false;salvar();render();return true;}
+  function registrar(tipo){formularioAberto=false;if(!opcoes||estado.concluido){renderProgresso();return false;}if(tipo==='perfil'&&estado.etapaAtual==='perfil'){avancarAposEvento('financeiro');return true;}if(tipo==='perfil'&&estado.etapaAtual==='financeiro'){avancarAposEvento('cliente');return true;}if(tipo==='cliente'&&opcoes.hasClient()){avancarAposEvento('diaria');return true;}if(tipo==='diaria'&&opcoes.hasDaily()){avancarAposEvento('dashboard');return true;}renderProgresso();return false;}
+  root.OnboardingUI={init,registrar,normalizar,destroy,refazer,retomarFormulario,sincronizar};
+})(window);

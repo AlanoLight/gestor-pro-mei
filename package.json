@@ -1,0 +1,14 @@
+{
+  "name": "gestor-financeiro-diarias",
+  "private": true,
+  "scripts": {
+    "test:payments": "node --test tests/payment-handlers.test.js tests/billing-v2.test.js tests/checkout-ui.test.js tests/billing-access.test.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-gestor-pro-rules --config firebase.emulator.json \"node --test tests/firestore-emulator.test.js\"",
+    "test": "node tests/business-rules.test.js && node tests/validation-rules.test.js && node tests/onboarding.test.js && node tests/theme-engine.test.js && node tests/static-smoke.test.js && node tests/security-contract.test.js && node --test tests/session-permissions.test.js tests/finance-ui.test.js"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.18.0",
+    "firebase-tools": "^15.28.2"
+  }
+}

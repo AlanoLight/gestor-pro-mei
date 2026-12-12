@@ -1,0 +1,12 @@
+{
+  "name": "gestorpro-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": {"node": "22"},
+  "dependencies": {
+    "@google-cloud/functions-framework": "5.0.5",
+    "firebase-admin": "14.3.0",
+    "firebase-functions": "7.3.2",
+    "mercadopago": "3.6.0"
+  }
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="escuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Assinatura | Gestor de Diárias</title>
+  <link rel="stylesheet" href="assinatura.css">
+  <script src="theme-engine.js"></script>
+  <script>ThemeEngine.aplicarSalvo();</script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-functions-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+  <script defer src="firebase-config.js"></script>
+  <script defer src="https://sdk.mercadopago.com/js/v2"></script>
+  <script defer src="assinatura.js"></script>
+</head>
+<body>
+  <header class="wrap"><a class="brand" href="index.html">Gestor de Diárias</a><a href="GestorPro.html">Ir para o sistema</a></header>
+  <main class="wrap">
+    <h1>Minha assinatura</h1>
+    <p id="account" class="muted">Verificando sua conta...</p>
+    <p id="message" role="status" aria-live="polite">Carregando assinatura...</p>
+    <p id="error" role="alert" hidden></p>
+    <a id="login" class="button" href="GestorPro.html" hidden>Entrar</a>
+    <button id="retry" type="button" hidden>Tentar carregar novamente</button>
+    <section id="subscription" aria-labelledby="subscription-title" hidden>
+      <h2 id="subscription-title">Situação da assinatura</h2>
+      <p id="subscription-state"></p>
+      <p id="subscription-dates" class="muted"></p>
+      <button id="cancel" type="button" hidden>Cancelar próximas cobranças</button>
+      <button id="reconcile" type="button" hidden>Verificar tentativa</button>
+    </section>
+    <section id="checkout" aria-labelledby="offer-title" hidden>
+      <div class="offer">
+        <h2 id="offer-title">Plano base</h2>
+        <p class="price">7 dias de teste <span>depois, R$ 59,90/mês</span></p>
+        <p>O teste começa após a aprovação do cartão. A primeira cobrança de R$ 59,90 está prevista para 7 dias após essa aprovação; as seguintes serão mensais e automáticas.</p>
+        <p>Cancele antes da primeira cobrança para não pagar. O teste inclui o plano base, sem Personalização PRO.</p>
+      </div>
+      <form id="form-checkout">
+        <h2>Cartão para a assinatura</h2>
+        <p class="muted">Os dados do cartão são processados pelo Mercado Pago.</p>
+        <div class="field"><label for="form-checkout__cardholderEmail">E-mail do pagador</label><input id="form-checkout__cardholderEmail" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="form-checkout__cardholderName">Nome do titular do cartão</label><input id="form-checkout__cardholderName" type="text" autocomplete="cc-name" required></div>
+        <div class="field"><span id="card-label">Número do cartão</span><div id="form-checkout__cardNumber" class="hosted" role="group" aria-labelledby="card-label"></div></div>
+        <div class="row">
+          <div class="field"><span id="expiry-label">Validade</span><div id="form-checkout__expirationDate" class="hosted" role="group" aria-labelledby="expiry-label"></div></div>
+          <div class="field"><span id="security-label">Código de segurança</span><div id="form-checkout__securityCode" class="hosted" role="group" aria-labelledby="security-label"></div></div>
+        </div>
+        <div class="field"><label for="form-checkout__issuer">Banco emissor</label><select id="form-checkout__issuer" required></select></div>
+        <select id="form-checkout__installments" aria-label="Parcelas" hidden></select>
+        <div class="row">
+          <div class="field"><label for="form-checkout__identificationType">Tipo de documento</label><select id="form-checkout__identificationType" required></select></div>
+          <div class="field"><label for="form-checkout__identificationNumber">Documento do titular</label><input id="form-checkout__identificationNumber" type="text" inputmode="numeric" required></div>
+        </div>
+        <label class="consent"><input id="consent" type="checkbox" required><span>Concordo com o teste de 7 dias após a aprovação do cartão e autorizo a cobrança automática de R$ 59,90 por mês após o teste. Posso cancelar antes da primeira cobrança. O plano base não inclui Personalização PRO.</span></label>
+        <button id="activate" class="primary" type="submit" disabled>Autorizar cartão e iniciar teste</button>
+        <p id="card-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <noscript>Ative o JavaScript para consultar sua assinatura.</noscript>
+  </main>
+  <footer class="wrap"><p>Precisa de ajuda?</p><a href="mailto:alanolighttec@gmail.com">alanolighttec@gmail.com</a><a href="https://wa.me/5548996242331" target="_blank" rel="noopener noreferrer">WhatsApp: (48) 99624-2331</a></footer>
+</body>
+</html>
