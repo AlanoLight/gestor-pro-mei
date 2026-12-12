@@ -28,20 +28,22 @@ function harness(options={}){
     'firebase-admin/app':{initializeApp(){}},
     'firebase-admin/firestore':{getFirestore:()=>db,FieldValue:{serverTimestamp:()=>0},Timestamp:{}},
     'firebase-functions/params':{
-      defineSecret:name=>({value:()=>name==='MERCADOPAGO_ACCESS_TOKEN' ? options.token||'TEST-fake' : SECRET}),
-      defineString:(name,config)=>{params[name]=config.default;return {value:()=>config.default};},
-      defineBoolean:(name,config)=>{params[name]=config.default;return {value:()=>config.default};}
+      defineSecret:name=>({value:()=>name==='MERCADOPAGO_ACCESS_TOKEN' ? options.token||'TEST-fake' : options.webhookSecrets||SECRET}),
+      defineString:(name,config)=>{params[name]=config.default;return {value:()=>options.strings?.[name]??config.default};},
+      defineBoolean:(name,config)=>{params[name]=config.default;return {value:()=>name==='MERCADOPAGO_TEST_SELLER_MODE' ? options.testSellerMode??config.default : config.default};}
     },
     'firebase-functions/v2/https':{onCall:(options,fn)=>fn,onRequest:(options,fn)=>fn,HttpsError},
     mercadopago:{WebhookSignatureValidator},
     './billing-v2':{createBillingV2:input=>{dependency=input;return Object.fromEntries(['getOffer','activate','reconcile','cancel','syncPreapproval','syncInvoice'].map(name=>[name,async request=>{calls.push([name,request]);if(options.factoryFailure)throw Error('provider failed');return {method:name};}]));}}
   };
-  const context={exports:{},AbortSignal,console:{error(){}},require:name=>{if(!modules[name])throw Error('Unexpected dependency '+name);return modules[name];},fetch:async(url,request)=>{fetches.push({url,request});return {ok:true,status:200,json:async()=>subscription};}};
+  const context={exports:{},AbortSignal,console:{error(){}},require:name=>{if(!modules[name])throw Error('Unexpected dependency '+name);return modules[name];},fetch:async(url,request)=>{fetches.push({url,request});
+    if(options.providerStatus) return {ok:false,status:options.providerStatus,json:async()=>({})};
+    return {ok:true,status:200,json:async()=>subscription};}};
   vm.runInNewContext(source,context);
-  async function webhook({method='POST',valid=true,type='subscription_preapproval'}={}){
+  async function webhook({method='POST',valid=true,type='subscription_preapproval',body=null,secret=SECRET}={}){
     const ts=String(Math.floor(Date.now()/1000));
-    const hash=crypto.createHmac('sha256',SECRET).update(`id:mp-test;request-id:test-request;ts:${ts};`).digest('hex');
-    const request={method,query:{type,'data.id':'mp-test'},body:{},headers:{'x-request-id':'test-request','x-signature':`ts=${ts},v1=${valid?hash:'invalid'}`}};
+    const hash=crypto.createHmac('sha256',secret).update(`id:mp-test;request-id:test-request;ts:${ts};`).digest('hex');
+    const request={method,query:body?{}:{type,'data.id':'mp-test'},body:body||{},headers:{'x-request-id':'test-request','x-signature':`ts=${ts},v1=${valid?hash:'invalid'}`}};
     const response={code:200,status(code){this.code=code;return this;},send(body){this.body=body;return this;}};
     await context.exports.webhookMercadoPago(request,response);
     return response;
@@ -105,8 +107,52 @@ test('v2 provider refuses non-test credentials before any request',async()=>{
   await assert.rejects(h.dependency.provider.put('/preapproval/test',{}),e=>e.code==='failed-precondition');
   assert.equal(h.fetches.length,0);
 });
+test('credencial de vendedor ficticio exige modo de teste e ID correspondente',async()=>{
+  const refused=harness({token:'APP_USR-fixture',testSellerMode:true,strings:{MERCADOPAGO_COLLECTOR_ID:'111222',MERCADOPAGO_TEST_SELLER_ID:'333444'}});
+  await assert.rejects(refused.dependency.provider.get('/preapproval/test'),e=>e.code==='failed-precondition');
+  const allowed=harness({token:'APP_USR-fixture',testSellerMode:true,strings:{MERCADOPAGO_COLLECTOR_ID:'111222',MERCADOPAGO_TEST_SELLER_ID:'111222'}});
+  await allowed.dependency.provider.get('/preapproval/test');
+  assert.equal(allowed.fetches.length,1);
+  assert.equal(allowed.fetches[0].request.headers.Authorization,'Bearer APP_USR-fixture');
+});
+test('webhook aceita a chave antiga e a nova da conta ficticia sem abrir assinatura invalida',async()=>{
+  const h=harness({webhookSecrets:`${SECRET}\nnew-test-app-secret`});
+  assert.equal((await h.webhook({secret:'new-test-app-secret'})).code,200);
+  assert.equal((await h.webhook({secret:'wrong-secret'})).code,401);
+});
 test('provider uses timeout, JSON and durable idempotency header',async()=>{
   const h=harness();await h.dependency.provider.post('/preapproval',{status:'authorized'},'attempt1');const sent=h.fetches[0];
   assert.equal(sent.url,'https://api.mercadopago.com/preapproval');assert.equal(sent.request.method,'POST');assert.equal(sent.request.headers['X-Idempotency-Key'],'attempt1');
   assert.deepEqual(JSON.parse(sent.request.body),{status:'authorized'});assert.ok(sent.request.signal instanceof AbortSignal);
 });
+
+test('simulador de pagamento sem fatura confirma entrega sem conceder acesso',async()=>{
+  const h=harness();
+  const body={type:'payment',action:'payment.updated',live_mode:false,data:{id:'mp-test'}};
+  const result=await h.webhook({body});
+  assert.equal(result.code,200);
+  assert.equal(result.body,'ignored');
+  assert.equal(h.writes.length,0);
+  assert.equal(h.calls.length,0);
+});
+test('assinatura ficticia inexistente retorna 200 sem alterar o plano',async()=>{
+  const h=harness({providerStatus:404});
+  const body={type:'subscription_preapproval',entity:'preapproval',action:'updated',data:{id:'mp-test'}};
+  const result=await h.webhook({body});
+  assert.equal(result.code,200);
+  assert.equal(result.body,'ignored');
+  assert.equal(h.fetches.length,1);
+  assert.equal(h.writes.length,0);
+  assert.equal(h.calls.length,0);
+});
+test('cobranca recorrente so e conciliada quando o ID no corpo confere com a assinatura',async()=>{
+  const h=harness();
+  const type='subscription_authorized_payment';
+  const bad=await h.webhook({body:{type,data:{id:'different'}}});
+  assert.equal(bad.code,401);
+  assert.equal(h.calls.length,0);
+  const good=await h.webhook({body:{type,data:{id:'mp-test'}}});
+  assert.equal(good.code,200);
+  assert.deepEqual(h.calls,[['syncInvoice','mp-test']]);
+});
+
