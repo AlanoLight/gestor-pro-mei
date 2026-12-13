@@ -2,7 +2,7 @@
 
 Aplicação web para autônomos e microempreendedores que trabalham por diária. Reúne agenda, clientes, pagamentos e despesas para responder a três perguntas no fim do mês: quanto trabalhei, quanto recebi e quanto ainda tenho a receber?
 
-[Experimentar a demonstração](https://gestor-financeiro-diarias.web.app/GestorPro.html?demo=1) · [Página do projeto](https://gestor-financeiro-diarias.web.app/)
+[Experimentar a demonstração](https://gestorpromei.com.br/GestorPro.html?demo=1) · [Página do projeto](https://gestorpromei.com.br/)
 
 ## Como funciona
 
@@ -53,11 +53,15 @@ O comando `npm run test:all` reúne essas quatro suítes. Com Playwright e Chrom
 
 ## Assinaturas e segurança
 
-A integração com o Mercado Pago está em homologação. O backend inicia em modo de teste. O modo de produção exige configuração explícita no servidor e validação do vendedor. A oferta prevista inclui sete dias de avaliação com cartão e mensalidade de R$ 59,90. Os testes automatizados não comprovam uma cobrança real.
+O plano comercial do Mercado Pago foi conferido pela API. A configuração padrão do código mantém as vendas desligadas. O modo de produção exige configuração explícita no servidor e validação do vendedor. A oferta inclui sete dias de avaliação com cartão e mensalidade de R$ 59,90. Os testes automatizados não comprovam uma cobrança real.
 
 A autenticação usa Firebase Authentication. Os dados de cada conta ficam em `usuarios/{uid}` no Cloud Firestore. Apenas o backend pode confirmar a assinatura e conceder acesso pago.
 
 Mantenha tokens, segredos de webhook, arquivos de ambiente e credenciais administrativas fora do repositório. O comando `npm run check:comercial` verifica a configuração local sem consultar o provedor.
+
+## Como verificar uma publicação
+
+Compare os 12 arquivos gerados por `npm run hosting:prepare` com o domínio publicado e confira se as regras ativas do Firestore coincidem com `firestore.rules.txt`. Verifique também a versão dos segredos usada pelas funções e teste a entrega no painel de Webhooks do Mercado Pago. O retorno HTTP 200 para um evento sem contrato correspondente apenas confirma o recebimento. Para validar a assinatura, confira o estado da conta após o evento.
 
 ## Validação antes de vender
 
