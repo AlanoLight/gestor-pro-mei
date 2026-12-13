@@ -1944,6 +1944,18 @@ function renderRelatorios(){
 }
 
 function initRelatorios(){
+  document.getElementById('btnExportarDados').addEventListener('click', ()=>exportDiariasCsv());
+  document.getElementById('btnAtualizarRel').addEventListener('click', ()=>navigateTo('relatorios'));
+  document.getElementById('btnAddWidget').addEventListener('click', ()=>alert('Widget adicionado! (funcionalidade demonstrativa)'));
+  if(typeof window.Chart!=='function'){
+    const aviso=document.createElement('p');
+    aviso.setAttribute('role','status');
+    aviso.textContent='Gráficos indisponíveis. Os valores, as tabelas e a exportação continuam disponíveis.';
+    const content=document.getElementById('content');
+    content.querySelector('.chart-box').closest('.grid').before(aviso);
+    content.querySelectorAll('.chart-box').forEach(box=>box.closest('.card').style.display='none');
+    return;
+  }
   const darkGrid = { color:'rgba(255,255,255,0.06)' };
   const competencia = mesAtualISO();
   const contasDoMes = APP.contasFixas.filter(c=>contaPertenceCompetencia(c,competencia));
@@ -2023,9 +2035,6 @@ function initRelatorios(){
       scales:{ x:{grid:{display:false}, ticks:{color:'#8A93A6'}}, y:{grid:darkGrid, ticks:{color:'#8A93A6'}} } }
   });
 
-  document.getElementById('btnExportarDados').addEventListener('click', exportDiariasCsv);
-  document.getElementById('btnAtualizarRel').addEventListener('click', ()=>navigateTo('relatorios'));
-  document.getElementById('btnAddWidget').addEventListener('click', ()=>alert('Widget adicionado! (funcionalidade demonstrativa)'));
 }
 /* ===================== CONTAS FIXAS ===================== */
 let contasFilterMes = 'todos';

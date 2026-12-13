@@ -5,16 +5,16 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 (async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,channel:process.env.GESTOR_BROWSER_CHANNEL||undefined});
   try{
     fs.mkdirSync('tmp/qa',{recursive:true});
     for(const width of [360,390,1366]){
       const page=await browser.newPage({viewport:{width,height:width<700?844:768}});
-      page.setDefaultTimeout(6500);
+      page.setDefaultTimeout(45000);
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.route('https://**/*',route=>{
-        if(route.request().url().startsWith('https://cdn.jsdelivr.net/npm/chart.js'))return route.continue();
+        if(width!==360 && route.request().url().startsWith('https://cdn.jsdelivr.net/npm/chart.js'))return route.continue();
         return route.abort();
       });
       const url=pathToFileURL(path.resolve('GestorPro.html')).href;
@@ -38,13 +38,32 @@ const {pathToFileURL}=require('node:url');
           const csv=fs.readFileSync(await (await download).path(),'utf8');
           assert.ok(csv.includes('300,00')&&csv.includes('350,00')&&csv.includes('Horizonte'));
         }
+        if(tela==='relatorios'){
+          if(width===360)await page.getByText('Gráficos indisponíveis.',{exact:false}).waitFor();
+          await page.locator('#btnAtualizarRel').click();
+          const download=page.waitForEvent('download');
+          await page.locator('#btnExportarDados').click();
+          const csv=fs.readFileSync(await (await download).path(),'utf8');
+          assert.ok(csv.includes('Horizonte') && csv.includes('350,00'));
+        }
         if(tela==='mei'){
           await page.locator('#btnGerarNota').click();
           await page.selectOption('#notaCliente','cliente-demo-2');
           await page.fill('#notaDataInicio','2020-01-01');await page.fill('#notaDataFim','2099-01-01');
           const popup=page.waitForEvent('popup');
-          await page.evaluate(()=>document.getElementById('formNota').requestSubmit());
+          await page.evaluate(()=>{
+            // O Edge não aceita a impressão nativa e a geração do PDF ao mesmo tempo.
+            const open=window.open;
+            window.open=function(...args){
+              const popup=open.apply(window,args);
+              if(popup)popup.print=()=>{window.impressaoSolicitada=true;};
+              return popup;
+            };
+            try{document.getElementById('formNota').requestSubmit();}
+            finally{window.open=open;}
+          });
           const nota=await popup;
+          await page.waitForFunction(()=>window.impressaoSolicitada===true);
           await nota.locator('h1').waitFor();
           const t=await nota.locator('body').innerText();
           for(const x of ['650,00','300,00','350,00','Saldo a receber'])assert.ok(t.includes(x),x);

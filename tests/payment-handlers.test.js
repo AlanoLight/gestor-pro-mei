@@ -38,7 +38,7 @@ function harness(options={}){
   };
   const context={exports:{},AbortSignal,console:{error(){}},require:name=>{if(!modules[name])throw Error('Unexpected dependency '+name);return modules[name];},fetch:async(url,request)=>{fetches.push({url,request});
     if(options.providerStatus) return {ok:false,status:options.providerStatus,json:async()=>({})};
-    return {ok:true,status:200,json:async()=>subscription};}};
+    return {ok:true,status:200,json:async()=>url.endsWith('/users/me')?options.seller:subscription};}};
   vm.runInNewContext(source,context);
   async function webhook({method='POST',valid=true,type='subscription_preapproval',body=null,secret=SECRET}={}){
     const ts=String(Math.floor(Date.now()/1000));
@@ -110,9 +110,21 @@ test('v2 provider refuses non-test credentials before any request',async()=>{
 test('credencial de vendedor ficticio exige modo de teste e ID correspondente',async()=>{
   const refused=harness({token:'APP_USR-fixture',testSellerMode:true,strings:{MERCADOPAGO_COLLECTOR_ID:'111222',MERCADOPAGO_TEST_SELLER_ID:'333444'}});
   await assert.rejects(refused.dependency.provider.get('/preapproval/test'),e=>e.code==='failed-precondition');
-  const allowed=harness({token:'APP_USR-fixture',testSellerMode:true,strings:{MERCADOPAGO_COLLECTOR_ID:'111222',MERCADOPAGO_TEST_SELLER_ID:'111222'}});
+  const settings={token:'APP_USR-fixture',testSellerMode:true,strings:{MERCADOPAGO_COLLECTOR_ID:'111222',MERCADOPAGO_TEST_SELLER_ID:'111222',MERCADOPAGO_PUBLIC_KEY:'APP_USR-public'}};
+  for(const seller of [undefined,{id:111222,tags:[]},{id:333444,tags:['test_user']},{id:111222,tags:'test_user'}]){
+    const blocked=harness({...settings,seller});
+    await assert.rejects(blocked.dependency.provider.post('/preapproval',{},'key'),e=>e.code==='failed-precondition');
+    assert.deepEqual(blocked.fetches.map(f=>f.url),['https://api.mercadopago.com/users/me']);
+    assert.equal(blocked.writes.length,0);
+  }
+  for(const token of ['TEST-fake','invalid']){
+    const invalid=harness({...settings,token});
+    await assert.rejects(invalid.dependency.provider.get('/preapproval/test'),e=>e.code==='failed-precondition');
+    assert.equal(invalid.fetches.length,0);
+  }
+  const allowed=harness({...settings,seller:{id:111222,tags:['test_user']}});
   await allowed.dependency.provider.get('/preapproval/test');
-  assert.equal(allowed.fetches.length,1);
+  assert.deepEqual(allowed.fetches.map(f=>f.url),['https://api.mercadopago.com/users/me','https://api.mercadopago.com/preapproval/test']);
   assert.equal(allowed.fetches[0].request.headers.Authorization,'Bearer APP_USR-fixture');
 });
 test('webhook aceita a chave antiga e a nova da conta ficticia sem abrir assinatura invalida',async()=>{
@@ -155,4 +167,3 @@ test('cobranca recorrente so e conciliada quando o ID no corpo confere com a ass
   assert.equal(good.code,200);
   assert.deepEqual(h.calls,[['syncInvoice','mp-test']]);
 });
-

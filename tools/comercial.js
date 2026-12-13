@@ -10,8 +10,12 @@ function diagnostico(ambiente,arquivo={}){
   const faltam=publicos.filter(k=>!fonte[k]?.trim());
   const ausentes=privados.filter(k=>!ambiente[k]?.trim());
   const oferta=fonte.BILLING_V2_ENABLED==='true';
-  const compativel=/^TEST-\S+$/.test(ambiente.MERCADOPAGO_ACCESS_TOKEN||'');
-  return {faltam,ausentes,oferta,compativel,pronto:!faltam.length&&!ausentes.length&&oferta&&compativel};
+  const modo=(ambiente.MERCADOPAGO_TEST_SELLER_MODE??arquivo.MERCADOPAGO_TEST_SELLER_MODE)==='true';
+  const id=ambiente.MERCADOPAGO_TEST_SELLER_ID??arquivo.MERCADOPAGO_TEST_SELLER_ID;
+  const compativel=modo && /^[1-9]\d{0,19}$/.test(id) && id===fonte.MERCADOPAGO_COLLECTOR_ID
+    && /^APP_USR-[\w-]+$/.test(ambiente.MERCADOPAGO_ACCESS_TOKEN||'')
+    && /^APP_USR-[\w-]+$/.test(fonte.MERCADOPAGO_PUBLIC_KEY||'');
+  return {faltam,ausentes,oferta,modo,compativel,pronto:!faltam.length&&!ausentes.length&&oferta&&compativel};
 }
 if(require.main===module){
   const local=path.join(__dirname,'../functions/.env.gestor-financeiro-diarias');
@@ -23,7 +27,8 @@ if(require.main===module){
   console.log(d.faltam.length?'Parâmetros ausentes neste computador: '+d.faltam.join(', '):'Parâmetros públicos presentes.');
   console.log(d.oferta?'Oferta de teste habilitada na configuração local.':'Oferta desativada ou não definida neste computador.');
   if(d.ausentes.length)console.log('Segredos não disponíveis no processo local. Verifique separadamente no Secret Manager.');
-  else if(!d.compativel)console.log('Token incompatível com o adaptador atual.');
+  if(!d.modo)console.log('Assinaturas exige o modo vendedor de teste. Use Credenciais de produção na aplicação da conta fictícia.');
+  else if(!d.ausentes.length&&!d.compativel)console.log('Confira o ID do vendedor fictício, o coletor e as chaves da mesma aplicação.');
   console.log(d.pronto?'Parâmetros locais preenchidos. Homologação externa ainda necessária.':'Verificação local incompleta. Isso não indica falha na nuvem.');
   if(!d.pronto)process.exitCode=1;
 }

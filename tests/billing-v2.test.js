@@ -266,7 +266,14 @@ test('diagnóstico separa parâmetros locais dos segredos e respeita desativaç�
   assert.deepEqual(local.faltam,[]);
   assert.equal(local.ausentes.length,2);
   assert.equal(local.pronto,false);
-  assert.equal(diagnostico(arquivo).pronto,true);
+  assert.equal(diagnostico(arquivo).pronto,false);
+  const seller={...arquivo,MERCADOPAGO_TEST_SELLER_MODE:'true',MERCADOPAGO_TEST_SELLER_ID:'1',
+    MERCADOPAGO_PUBLIC_KEY:'APP_USR-public',MERCADOPAGO_ACCESS_TOKEN:'APP_USR-fixture'};
+  assert.equal(diagnostico(seller).pronto,true);
+  assert.equal(diagnostico({...seller,MERCADOPAGO_TEST_SELLER_ID:'2'}).pronto,false);
+  assert.equal(diagnostico({...seller,MERCADOPAGO_ACCESS_TOKEN:'TEST-fixture'}).pronto,false);
+  assert.equal(diagnostico({...seller,MERCADOPAGO_PUBLIC_KEY:'TEST-public'}).pronto,false);
+  assert.ok(!JSON.stringify(diagnostico(seller)).includes('APP_USR-'));
   assert.equal(diagnostico({...arquivo,MERCADOPAGO_ACCESS_TOKEN:'producao'}).pronto,false);
   assert.equal(diagnostico({BILLING_V2_ENABLED:'false'},arquivo).oferta,false);
   assert.ok(!JSON.stringify(diagnostico(arquivo)).includes('segredo-simulado'));

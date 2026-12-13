@@ -1,0 +1,60 @@
+# Gestor de Diárias
+
+Aplicação web para autônomos e microempreendedores que trabalham por diária. Reúne agenda, clientes, pagamentos e despesas para responder a três perguntas no fim do mês: quanto trabalhei, quanto recebi e quanto ainda tenho a receber?
+
+[Experimentar a demonstração](https://gestor-financeiro-diarias.web.app/GestorPro.html?demo=1) · [Página do projeto](https://gestor-financeiro-diarias.web.app/)
+
+## Como funciona
+
+1. Cadastre o cliente e registre uma diária ou um período de trabalho.
+2. Informe o valor combinado e a previsão de recebimento.
+3. Registre cada pagamento na data em que o dinheiro entrou.
+4. Confira o saldo pendente, organize as contas e gere um demonstrativo para o cliente.
+
+Por exemplo, uma diária de R$ 350 com um pagamento de R$ 150 deixa R$ 200 a receber. O demonstrativo de serviços continua mostrando os R$ 350 do trabalho realizado.
+
+O gestor também oferece calendário, relatórios mensais, exportação CSV e backup em JSON. A demonstração usa dados fictícios, dispensa login e não grava no Firestore.
+
+## Executar localmente
+
+O frontend usa HTML, CSS e JavaScript puro e dispensa compilação. Na raiz do projeto, com Python 3 instalado, inicie um servidor local no Windows:
+
+```powershell
+py -m http.server 8000 --bind 127.0.0.1
+```
+
+Abra [a demonstração local](http://127.0.0.1:8000/GestorPro.html?demo=1). Use Ctrl+C para encerrar o servidor. Algumas bibliotecas são carregadas pela internet. Fora da demonstração, o aplicativo pode acessar o Firebase configurado em `firebase-config.js`.
+
+## Estrutura
+
+| Arquivos | Responsabilidade |
+| --- | --- |
+| `index.html` e `onboarding.js` | Apresentação e cadastro |
+| `GestorPro.html`, `gestor-dia.css` e `theme-engine.js` | Painel, telas e aparência |
+| `business-rules.js` e `validation-rules.js` | Cálculos e validações |
+| `gestor-sync.js` e `firestore.rules.txt` | Sincronização e controle de acesso |
+| `assinatura.html`, `assinatura.js` e `functions/` | Checkout e processamento de assinaturas |
+| `tests/` | Testes de regras, interface e integrações |
+
+## Testes
+
+Use Node.js 22 e pnpm 10. Para testar as regras do Firestore, instale também o Java 21.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --dir functions install --frozen-lockfile
+npm test
+npm run test:gestor
+npm run test:payments
+npm run test:rules
+```
+
+O comando `npm run test:all` reúne essas quatro suítes. Com Playwright e Chromium disponíveis, `npm run test:browser` verifica a interface em larguras de 360, 390 e 1366 pixels. Veja também o [fluxo de integração contínua](.github/workflows/gestor.yml).
+
+## Assinaturas e segurança
+
+A integração com o Mercado Pago está em homologação. O backend exige o ambiente de teste. A oferta prevista inclui sete dias de avaliação com cartão e mensalidade de R$ 59,90. Os testes automatizados não comprovam uma cobrança real.
+
+A autenticação usa Firebase Authentication. Os dados de cada conta ficam em `usuarios/{uid}` no Cloud Firestore. Apenas o backend pode confirmar a assinatura e conceder acesso pago.
+
+Mantenha tokens, segredos de webhook, arquivos de ambiente e credenciais administrativas fora do repositório. O comando `npm run check:comercial` verifica a configuração local sem consultar o provedor.

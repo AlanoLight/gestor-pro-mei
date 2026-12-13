@@ -20,9 +20,24 @@ const validId=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,160}$/.test(va
 
 async function providerRequest(path,method='GET',body,idempotencyKey,requireTest=true){
   const token=accessToken.value();
-  const configuredTestSeller=String(testSellerId.value()||'');
-  const expectedTestSeller=Boolean(testSellerMode.value()) && /^\d{1,20}$/.test(configuredTestSeller) && configuredTestSeller===String(collectorId.value()||'');
-  if(requireTest && !/^TEST-/.test(token) && !expectedTestSeller) throw new HttpsError('failed-precondition','A integracao exige credencial de teste durante a homologacao.');
+  if(testSellerMode.value()===true){
+    const expected=String(testSellerId.value()||'');
+    if(!/^[1-9]\d{0,19}$/.test(expected) || expected!==String(collectorId.value()) ||
+       !/^APP_USR-[\w-]+$/.test(token) || !/^APP_USR-[\w-]+$/.test(publicKey.value())){
+      throw new HttpsError('failed-precondition','Confira as credenciais e o ID do vendedor de teste.');
+    }
+    // IDs de configuração iguais não provam que o token pertence a uma conta fictícia.
+    const seller=await requestWithToken(token,'/users/me','GET');
+    if(String(seller?.id)!==expected || !Array.isArray(seller.tags) || !seller.tags.includes('test_user')){
+      throw new HttpsError('failed-precondition','O Mercado Pago não confirmou o vendedor de teste.');
+    }
+  }else if(requireTest && !/^TEST-[\w-]+$/.test(token)){
+    throw new HttpsError('failed-precondition','A integracao exige credencial de teste durante a homologacao.');
+  }
+  return requestWithToken(token,path,method,body,idempotencyKey);
+}
+
+async function requestWithToken(token,path,method,body,idempotencyKey){
   const headers={Authorization:`Bearer ${token}`};
   if(body!==undefined) headers['Content-Type']='application/json';
   if(idempotencyKey) headers['X-Idempotency-Key']=idempotencyKey;
@@ -105,4 +120,3 @@ exports.webhookMercadoPago=onRequest({region:REGION,secrets:[accessToken,webhook
     res.status(500).send('error');
   }
 });
-
