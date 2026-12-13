@@ -30,7 +30,7 @@ function harness(options={}){
     'firebase-functions/params':{
       defineSecret:name=>({value:()=>name==='MERCADOPAGO_ACCESS_TOKEN' ? options.token||'TEST-fake' : options.webhookSecrets||SECRET}),
       defineString:(name,config)=>{params[name]=config.default;return {value:()=>options.strings?.[name]??config.default};},
-      defineBoolean:(name,config)=>{params[name]=config.default;return {value:()=>name==='MERCADOPAGO_TEST_SELLER_MODE' ? options.testSellerMode??config.default : config.default};}
+      defineBoolean:(name,config)=>{params[name]=config.default;return {value:()=>name==='MERCADOPAGO_LIVE_MODE' ? options.live??config.default : name==='MERCADOPAGO_TEST_SELLER_MODE' ? options.testSellerMode??config.default : config.default};}
     },
     'firebase-functions/v2/https':{onCall:(options,fn)=>fn,onRequest:(options,fn)=>fn,HttpsError},
     mercadopago:{WebhookSignatureValidator},
@@ -166,4 +166,17 @@ test('cobranca recorrente so e conciliada quando o ID no corpo confere com a ass
   const good=await h.webhook({body:{type,data:{id:'mp-test'}}});
   assert.equal(good.code,200);
   assert.deepEqual(h.calls,[['syncInvoice','mp-test']]);
+});
+
+test('production requires verified Brazilian seller and rejects mixed credentials',async()=>{
+  const opts={live:true,token:'APP_USR-fake',strings:{MERCADOPAGO_COLLECTOR_ID:'123',MERCADOPAGO_PUBLIC_KEY:'APP_USR-public'},seller:{id:123,tags:[],site_id:'MLB'}};
+  for(const override of [{testSellerMode:true},{token:'TEST-fake'},{seller:{...opts.seller,id:456}},{seller:{...opts.seller,tags:['test_user']}},{seller:undefined}]){
+    const h=harness({...opts,...override});
+    await assert.rejects(h.dependency.provider.post('/preapproval',{},'key'),e=>e.code==='failed-precondition');
+    assert.ok(h.fetches.every(f=>f.url.endsWith('/users/me')));
+  }
+  const h=harness(opts);
+  await h.dependency.provider.get('/preapproval/test');
+  assert.equal(h.fetches.length,2);
+  assert.equal(h.dependency.config().liveMode,true);
 });

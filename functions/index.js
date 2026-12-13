@@ -9,6 +9,7 @@ initializeApp();
 const db=getFirestore();
 const accessToken=defineSecret('MERCADOPAGO_ACCESS_TOKEN');
 const webhookSecret=defineSecret('MERCADOPAGO_WEBHOOK_SECRET');
+const live=defineBoolean('MERCADOPAGO_LIVE_MODE',{default:false});
 const salesEnabled=defineBoolean('BILLING_V2_ENABLED',{default:false});
 const publicKey=defineString('MERCADOPAGO_PUBLIC_KEY',{default:''});
 const planId=defineString('MERCADOPAGO_PLAN_ID',{default:''});
@@ -20,7 +21,15 @@ const validId=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,160}$/.test(va
 
 async function providerRequest(path,method='GET',body,idempotencyKey,requireTest=true){
   const token=accessToken.value();
-  if(testSellerMode.value()===true){
+  if(live.value()===true){
+    const expected=String(collectorId.value()||'');
+    if(testSellerMode.value()!==false || testSellerId.value() || !/^[1-9][0-9]{0,19}$/.test(expected)
+      || !/^APP_USR-[a-zA-Z0-9_-]+$/.test(token) || !/^APP_USR-[a-zA-Z0-9_-]+$/.test(publicKey.value()))
+      throw new HttpsError('failed-precondition','Configuração de produção incompatível.');
+    const seller=await requestWithToken(token,'/users/me','GET');
+    if(String(seller?.id)!==expected || !Array.isArray(seller.tags) || seller.tags.includes('test_user') || seller.site_id!=='MLB')
+      throw new HttpsError('failed-precondition','Vendedor de producao nao confirmado.');
+  }else if(testSellerMode.value()===true){
     const expected=String(testSellerId.value()||'');
     if(!/^[1-9]\d{0,19}$/.test(expected) || expected!==String(collectorId.value()) ||
        !/^APP_USR-[\w-]+$/.test(token) || !/^APP_USR-[\w-]+$/.test(publicKey.value())){
@@ -57,7 +66,7 @@ async function requestWithToken(token,path,method,body,idempotencyKey){
   return response.json();
 }
 const billing=createBillingV2({db,FieldValue,Timestamp,HttpsError,
-  config:()=>({enabled:salesEnabled.value(),publicKey:publicKey.value(),planId:planId.value(),collectorId:collectorId.value(),liveMode:false}),
+  config:()=>({enabled:salesEnabled.value(),publicKey:publicKey.value(),planId:planId.value(),collectorId:collectorId.value(),liveMode:live.value()===true}),
   provider:{get:path=>providerRequest(path),post:(path,body,key)=>providerRequest(path,'POST',body,key),put:(path,body)=>providerRequest(path,'PUT',body)}
 });
 const callableOptions={region:REGION,secrets:[accessToken],enforceAppCheck:false};

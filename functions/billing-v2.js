@@ -27,8 +27,8 @@ function createBillingV2({db,provider,FieldValue,Timestamp,config,HttpsError}){
   const settings=()=>typeof config==='function' ? config() : config;
   function configured(requireEnabled=false){
     const c=settings() || {};
-    if((requireEnabled && (c.enabled!==true || !c.publicKey)) || !validId(c.planId) || !String(c.collectorId||'') || c.liveMode!==false)
-      fail('failed-precondition','Assinatura com cartao indisponivel. Aguarde a homologacao do ambiente de teste.');
+    if((requireEnabled && (c.enabled!==true || !c.publicKey)) || !validId(c.planId) || !String(c.collectorId||'') || (c.liveMode!==false && !(c.liveMode===true && /^APP_USR-[a-zA-Z0-9_-]+$/.test(c.publicKey))))
+      fail('failed-precondition','Assinatura com cartao indisponivel. Consulte o suporte.');
     return c;
   }
   function auth(request){
@@ -71,7 +71,7 @@ function createBillingV2({db,provider,FieldValue,Timestamp,config,HttpsError}){
     const c=settings()||{};
     try{configured(true);}catch{ return {enabled:false,offerVersion:OFFER,price:PRICE,moeda:'BRL',trialDays:7}; }
     await validatePlan(c);
-    return {enabled:true,publicKey:c.publicKey,offerVersion:OFFER,price:PRICE,moeda:'BRL',trialDays:7,liveMode:false};
+    return {enabled:true,publicKey:c.publicKey,offerVersion:OFFER,price:PRICE,moeda:'BRL',trialDays:7,liveMode:c.liveMode};
   }
   async function syncPreapproval(id){
     const c=configured();

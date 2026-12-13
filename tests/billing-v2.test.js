@@ -47,7 +47,7 @@ function harness(options={}){
 }
 const existing={mpPreapprovalId:'sub1',testeIniciadoEm:timestamp(Date.now()-10*DAY),testeTerminaEm:timestamp(Date.now()-3*DAY),plano:'teste'};
 
-test('offer disabled by default and production deliberately unavailable',async()=>{
+test('offer disabled by default and production blocked with test key',async()=>{
   for(const config of [{enabled:false},{liveMode:true},{collectorId:''}]){
     const h=harness({config});
     assert.equal((await h.api.getOffer(h.request)).enabled,false);
@@ -270,6 +270,9 @@ test('diagnóstico separa parâmetros locais dos segredos e respeita desativaç�
   const seller={...arquivo,MERCADOPAGO_TEST_SELLER_MODE:'true',MERCADOPAGO_TEST_SELLER_ID:'1',
     MERCADOPAGO_PUBLIC_KEY:'APP_USR-public',MERCADOPAGO_ACCESS_TOKEN:'APP_USR-fixture'};
   assert.equal(diagnostico(seller).pronto,true);
+  const real={...seller,MERCADOPAGO_LIVE_MODE:'true'};
+  assert.equal(diagnostico(real).pronto,false);
+  assert.equal(diagnostico({...real,MERCADOPAGO_TEST_SELLER_MODE:'false',MERCADOPAGO_TEST_SELLER_ID:''}).pronto,true);
   assert.equal(diagnostico({...seller,MERCADOPAGO_TEST_SELLER_ID:'2'}).pronto,false);
   assert.equal(diagnostico({...seller,MERCADOPAGO_ACCESS_TOKEN:'TEST-fixture'}).pronto,false);
   assert.equal(diagnostico({...seller,MERCADOPAGO_PUBLIC_KEY:'TEST-public'}).pronto,false);
@@ -277,4 +280,12 @@ test('diagnóstico separa parâmetros locais dos segredos e respeita desativaç�
   assert.equal(diagnostico({...arquivo,MERCADOPAGO_ACCESS_TOKEN:'producao'}).pronto,false);
   assert.equal(diagnostico({BILLING_V2_ENABLED:'false'},arquivo).oferta,false);
   assert.ok(!JSON.stringify(diagnostico(arquivo)).includes('segredo-simulado'));
+});
+
+test('production offer rejects sandbox plans',async()=>{
+  const config={liveMode:true,publicKey:'APP_USR-public'};
+  const bad=harness({config});
+  await assert.rejects(bad.api.getOffer(bad.request),e=>e.code==='failed-precondition');
+  const ok=harness({config,plan:{live_mode:true}});
+  assert.equal((await ok.api.getOffer(ok.request)).liveMode,true);
 });

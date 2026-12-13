@@ -12,10 +12,11 @@ function diagnostico(ambiente,arquivo={}){
   const oferta=fonte.BILLING_V2_ENABLED==='true';
   const modo=(ambiente.MERCADOPAGO_TEST_SELLER_MODE??arquivo.MERCADOPAGO_TEST_SELLER_MODE)==='true';
   const id=ambiente.MERCADOPAGO_TEST_SELLER_ID??arquivo.MERCADOPAGO_TEST_SELLER_ID;
-  const compativel=modo && /^[1-9]\d{0,19}$/.test(id) && id===fonte.MERCADOPAGO_COLLECTOR_ID
+  const live=(ambiente.MERCADOPAGO_LIVE_MODE??arquivo.MERCADOPAGO_LIVE_MODE)==='true';
+  const compativel=(live ? !modo && !id && /^[1-9]\d{0,19}$/.test(fonte.MERCADOPAGO_COLLECTOR_ID) : modo && /^[1-9]\d{0,19}$/.test(id) && id===fonte.MERCADOPAGO_COLLECTOR_ID)
     && /^APP_USR-[\w-]+$/.test(ambiente.MERCADOPAGO_ACCESS_TOKEN||'')
     && /^APP_USR-[\w-]+$/.test(fonte.MERCADOPAGO_PUBLIC_KEY||'');
-  return {faltam,ausentes,oferta,modo,compativel,pronto:!faltam.length&&!ausentes.length&&oferta&&compativel};
+  return {faltam,ausentes,oferta,modo,live,compativel,pronto:!faltam.length&&!ausentes.length&&oferta&&compativel};
 }
 if(require.main===module){
   const local=path.join(__dirname,'../functions/.env.gestor-financeiro-diarias');
@@ -25,10 +26,11 @@ if(require.main===module){
   const d=diagnostico(process.env,arquivo);
   console.log('Verificação local. Firebase e Mercado Pago não foram consultados.');
   console.log(d.faltam.length?'Parâmetros ausentes neste computador: '+d.faltam.join(', '):'Parâmetros públicos presentes.');
-  console.log(d.oferta?'Oferta de teste habilitada na configuração local.':'Oferta desativada ou não definida neste computador.');
+  console.log(d.oferta?'Oferta habilitada na configuração local.':'Oferta desativada ou não definida neste computador.');
   if(d.ausentes.length)console.log('Segredos não disponíveis no processo local. Verifique separadamente no Secret Manager.');
-  if(!d.modo)console.log('Assinaturas exige o modo vendedor de teste. Use Credenciais de produção na aplicação da conta fictícia.');
-  else if(!d.ausentes.length&&!d.compativel)console.log('Confira o ID do vendedor fictício, o coletor e as chaves da mesma aplicação.');
+  if(d.live)console.log('Modo de produção selecionado. Confirme o vendedor antes de habilitar vendas.');
+  if(!d.live&&!d.modo)console.log('Assinaturas exige o modo vendedor de teste. Use Credenciais de produção na aplicação da conta fictícia.');
+  else if(!d.ausentes.length&&!d.compativel)console.log('Confira o ID do vendedor, o coletor e as chaves da mesma aplicação.');
   console.log(d.pronto?'Parâmetros locais preenchidos. Homologação externa ainda necessária.':'Verificação local incompleta. Isso não indica falha na nuvem.');
   if(!d.pronto)process.exitCode=1;
 }

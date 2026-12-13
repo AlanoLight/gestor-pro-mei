@@ -53,8 +53,16 @@ O comando `npm run test:all` reúne essas quatro suítes. Com Playwright e Chrom
 
 ## Assinaturas e segurança
 
-A integração com o Mercado Pago está em homologação. O backend exige o ambiente de teste. A oferta prevista inclui sete dias de avaliação com cartão e mensalidade de R$ 59,90. Os testes automatizados não comprovam uma cobrança real.
+A integração com o Mercado Pago está em homologação. O backend inicia em modo de teste. O modo de produção exige configuração explícita no servidor e validação do vendedor. A oferta prevista inclui sete dias de avaliação com cartão e mensalidade de R$ 59,90. Os testes automatizados não comprovam uma cobrança real.
 
 A autenticação usa Firebase Authentication. Os dados de cada conta ficam em `usuarios/{uid}` no Cloud Firestore. Apenas o backend pode confirmar a assinatura e conceder acesso pago.
 
 Mantenha tokens, segredos de webhook, arquivos de ambiente e credenciais administrativas fora do repositório. O comando `npm run check:comercial` verifica a configuração local sem consultar o provedor.
+
+## Validação antes de vender
+
+1. Execute os testes acima e confira cadastro, recuperação de senha e isolamento de duas contas.
+2. Com o vendedor fictício, valide cartão, início do teste, pagamento, cancelamento e notificações assinadas.
+3. Configure os segredos no Secret Manager e confira o plano, a chave pública e o identificador do vendedor da mesma aplicação. Mantenha os dados de teste separados.
+4. Em produção, use `MERCADOPAGO_LIVE_MODE=true`, `MERCADOPAGO_TEST_SELLER_MODE=false` e deixe `MERCADOPAGO_TEST_SELLER_ID` vazio. Mantenha `BILLING_V2_ENABLED=false` até concluir as verificações. Nunca publique o arquivo de ambiente.
+5. Para suspender novas adesões, desligue `BILLING_V2_ENABLED` e preserve as credenciais para processar cancelamentos e notificações de contratos existentes.
