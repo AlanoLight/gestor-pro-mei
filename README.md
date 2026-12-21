@@ -1,4 +1,4 @@
-# Gestor de Diárias
+# Gestor Pro MEI — V.1
 
 Aplicação web para autônomos e microempreendedores que trabalham por diária. Reúne agenda, clientes, pagamentos e despesas para responder a três perguntas no fim do mês: quanto trabalhei, quanto recebi e quanto ainda tenho a receber?
 
@@ -14,6 +14,13 @@ Aplicação web para autônomos e microempreendedores que trabalham por diária.
 Por exemplo, uma diária de R$ 350 com um pagamento de R$ 150 deixa R$ 200 a receber. O demonstrativo de serviços continua mostrando os R$ 350 do trabalho realizado.
 
 O gestor também oferece calendário, relatórios mensais, exportação CSV e backup em JSON. A demonstração usa dados fictícios, dispensa login e não grava no Firestore.
+
+## Diárias na V.1
+
+- Filtre por mês, cliente ou status. Marque uma linha, um grupo ou todos os resultados da consulta, inclusive grupos fechados. Alterar o filtro limpa a seleção.
+- Em **Editar em massa**, preencha apenas o que deseja mudar. O valor é por diária. Para preservar o caixa, ajuste individualmente o valor de diárias com recebimentos. O campo de observações substitui o texto anterior.
+- **Excluir selecionadas** informa a quantidade, o valor dos serviços e os recebimentos que sairão do caixa. Confira antes de confirmar. A exclusão é definitiva.
+- Em **Registrar recebimento**, informe quanto entrou agora e a data. O sistema soma ao recebido e identifica se ainda há saldo. A V.1 guarda uma data por diária e atribui o total acumulado à última data informada. Use o lápis para corrigir os dados de uma diária já quitada.
 
 ## Executar localmente
 
@@ -68,5 +75,5 @@ Compare os 12 arquivos gerados por `npm run hosting:prepare` com o domínio publ
 1. Execute os testes acima e confira cadastro, recuperação de senha e isolamento de duas contas.
 2. Com o vendedor fictício, valide cartão, início do teste, pagamento, cancelamento e notificações assinadas.
 3. Configure os segredos no Secret Manager e confira o plano, a chave pública e o identificador do vendedor da mesma aplicação. Mantenha os dados de teste separados.
-4. Em produção, use `MERCADOPAGO_LIVE_MODE=true`, `MERCADOPAGO_TEST_SELLER_MODE=false` e deixe `MERCADOPAGO_TEST_SELLER_ID` vazio. Mantenha `BILLING_V2_ENABLED=false` até concluir as verificações. Nunca publique o arquivo de ambiente.
-5. Para suspender novas adesões, desligue `BILLING_V2_ENABLED` e preserve as credenciais para processar cancelamentos e notificações de contratos existentes.
+4. Em produção, use `MERCADOPAGO_LIVE_MODE=true`, `MERCADOPAGO_TEST_SELLER_MODE=false` e deixe `MERCADOPAGO_TEST_SELLER_ID` vazio. Mantenha as novas adesões desativadas até concluir as verificações. Nunca publique o arquivo de ambiente.
+5. Para suspender novas adesões, desative a opção de novas vendas no servidor e preserve as credenciais para processar cancelamentos e notificações de contratos existentes.
