@@ -432,10 +432,6 @@ tbody tr:hover{background:rgba(255,255,255,0.03);}
 }
 .theme-swatch small{font-size:9px;font-weight:600;opacity:.82}
 .theme-swatch.active{border-color:var(--cyan); box-shadow:0 0 14px rgba(0,240,255,0.4);}
-.pro-personalizacao{margin-top:20px;padding-top:22px;border-top:1px solid var(--border)}
-.pro-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}.pro-head h2{font-size:18px;margin-bottom:5px}.pro-badge{display:inline-flex;padding:5px 8px;border-radius:6px;background:var(--pro-highlight,rgba(34,211,238,.1));border:1px solid var(--border);color:var(--primary);font-size:10px;font-weight:800;text-transform:uppercase}
-.pro-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:20px;align-items:start}.pro-controls{display:grid;gap:16px;min-width:0}.pro-presets,.pro-intensity{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pro-preset,.pro-intensity button{min-height:44px;padding:9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-weight:700}.pro-preset.active,.pro-intensity button.active{border-color:var(--primary);box-shadow:0 0 0 2px var(--pro-focus,rgba(34,211,238,.2));background:var(--pro-highlight,rgba(34,211,238,.1))}.pro-color-row{display:grid;grid-template-columns:52px 1fr;gap:10px}.pro-color-row input[type="color"]{width:52px;height:44px;padding:3px;border:1px solid var(--border);border-radius:7px;background:var(--surface)}.pro-actions{display:flex;flex-wrap:wrap;gap:8px}.pro-actions .btn{flex:1 1 145px}.pro-status{min-height:18px;color:var(--text-muted);font-size:11px;line-height:1.5}.pro-locked{padding:13px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;line-height:1.55;color:var(--text-muted)}
-.pro-preview{min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--background);color:var(--text);display:grid;grid-template-columns:112px 1fr;min-height:300px}.pro-preview-side{padding:16px 10px;background:var(--surface);border-right:1px solid var(--border)}.pro-preview-logo{width:35px;height:35px;margin-bottom:18px;display:grid;place-items:center;border-radius:7px;background:var(--primary);color:var(--pro-primary-text,#07101f);font-weight:900}.pro-preview-nav{display:grid;gap:7px}.pro-preview-nav span{padding:8px;border-radius:6px;font-size:10px;color:var(--text-muted)}.pro-preview-nav span.active{background:var(--pro-highlight,rgba(34,211,238,.1));color:var(--text);border:1px solid var(--border)}.pro-preview-main{padding:18px;min-width:0}.pro-preview-main h3{font-size:15px;margin-bottom:16px}.pro-preview-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pro-preview-card{padding:13px;border:1px solid var(--border);border-radius:7px;background:var(--surface)}.pro-preview-card small{display:block;color:var(--text-muted);font-size:9px}.pro-preview-card strong{display:block;margin-top:7px;font-size:15px;overflow-wrap:anywhere}.pro-preview-button{margin-top:14px;min-height:38px;padding:0 14px;border:0;border-radius:7px;background:var(--primary);color:var(--pro-primary-text,#07101f);font-weight:800}
 .chip{display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:20px; font-size:11.5px; border:1px solid rgba(255,255,255,0.12); cursor:pointer; color:var(--text-muted);}
 .chip.active{border-color:var(--magenta); color:var(--magenta); box-shadow:0 0 10px rgba(255,0,122,0.3);}
 .text-muted{color:var(--text-muted);}
@@ -522,7 +518,6 @@ img,svg,canvas{max-width:100%;}
 
   .theme-swatch{height:auto;min-height:82px;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:6px;line-height:1.3;}
   .theme-swatch small{display:inline-flex;padding:3px 7px;border-radius:999px;background:rgba(3,8,28,.58);font-size:9px;line-height:1;}
-  .pro-layout{grid-template-columns:1fr}.pro-preview{grid-template-columns:84px minmax(0,1fr);min-height:260px}.pro-preview-side{padding:12px 7px}.pro-preview-main{padding:13px}.pro-preview-cards{grid-template-columns:1fr}.pro-preview-card:nth-child(2){display:none}.pro-head{flex-wrap:wrap}.pro-presets{grid-template-columns:1fr}.pro-actions .btn{min-height:44px}
   .modal-overlay{padding:12px max(12px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));align-items:flex-start;}
   .modal-actions{flex-wrap:wrap;}
   .modal-actions .btn{flex:1 1 130px;min-height:44px;}
@@ -2638,8 +2633,6 @@ function openNotaModal(){
 /* ===================== CONFIGURACOES ===================== */
 function renderConfiguracoes(){
   const p = APP.perfil;
-  const proAtivo=APP.recursos.personalizacaoPro===true;
-  const personalizacao=ThemeEngine.normalizarPersonalizacao(APP.personalizacao);
   return `
   <div class="page-header"><div><div class="page-title">Configurações de Perfil</div><div class="page-subtitle">Gerencie sua conta e preferências</div></div></div>
   <div class="grid grid-4">
@@ -2686,20 +2679,7 @@ function renderConfiguracoes(){
       <div class="form-group"><label>Idioma</label><select class="input" data-pref="idioma"><option ${p.idioma==='Português (Brasil)' ? 'selected' : ''}>Português (Brasil)</option><option ${p.idioma==='English' ? 'selected' : ''}>English</option><option ${p.idioma==='Español' ? 'selected' : ''}>Español</option></select></div>
       <div class="form-group mb-0"><label>Região</label><select class="input" data-pref="regiao"><option ${p.regiao==='Brasil' ? 'selected' : ''}>Brasil</option><option ${p.regiao==='Portugal' ? 'selected' : ''}>Portugal</option><option ${p.regiao==='EUA' ? 'selected' : ''}>EUA</option></select></div>
     </div>
-  </div>
-  <section class="pro-personalizacao" id="proCustomizationSettings" aria-labelledby="proCustomizationTitle">
-    <div class="pro-head"><div><h2 id="proCustomizationTitle">Personalizar meu Gestor</h2><div class="text-muted" style="font-size:12px;line-height:1.5;">Ajuste uma cor principal; o sistema deriva os demais tons preservando a leitura.</div></div><span class="pro-badge">${proAtivo?'PRO ativo':'Recurso adicional'}</span></div>
-    <div class="pro-layout">
-      <div class="pro-controls">
-        ${proAtivo?`<fieldset style="border:0"><legend>Paleta</legend><div class="pro-presets" id="proPresetList"><button class="pro-preset ${personalizacao.preset==='moderno'?'active':''}" type="button" data-pro-preset="moderno" aria-pressed="${personalizacao.preset==='moderno'}">Moderno</button><button class="pro-preset ${personalizacao.preset==='clean'?'active':''}" type="button" data-pro-preset="clean" aria-pressed="${personalizacao.preset==='clean'}">Clean</button><button class="pro-preset ${personalizacao.preset==='neon'?'active':''}" type="button" data-pro-preset="neon" aria-pressed="${personalizacao.preset==='neon'}">Neon</button></div></fieldset>
-        <div><label for="proColorHex">Cor principal</label><div class="pro-color-row"><input id="proColorPicker" type="color" value="${personalizacao.corPrincipal}" aria-label="Escolher cor principal"><input class="input" id="proColorHex" value="${personalizacao.corPrincipal}" maxlength="7" inputmode="text" aria-describedby="proCustomizationStatus"></div></div>
-        <fieldset style="border:0"><legend>Intensidade</legend><div class="pro-intensity" id="proIntensity"><button type="button" data-pro-intensity="45">Suave</button><button type="button" data-pro-intensity="70">Equilibrada</button><button type="button" data-pro-intensity="90">Vibrante</button></div></fieldset>
-        <div class="pro-actions"><button class="btn btn-outline" id="proRestoreDefault" type="button">Restaurar e salvar</button><button class="btn btn-green" id="proSaveCustomization" type="button">Salvar personalização</button></div>
-        <div class="pro-status" id="proCustomizationStatus" role="status" aria-live="polite"></div>`:`<div class="pro-locked"><strong style="color:var(--text);display:block;margin-bottom:5px;">Personalização PRO ainda não liberada</strong>Este recurso é separado da assinatura mensal de R$ 59,90. A compra do adicional ainda não está disponível; nenhuma cobrança será iniciada nesta tela.</div>`}
-      </div>
-      <div class="pro-preview" id="proCustomizationPreview" aria-label="Prévia da personalização" inert><aside class="pro-preview-side"><div class="pro-preview-logo">GP</div><div class="pro-preview-nav"><span class="active">Dashboard</span><span>Diárias</span><span>Relatórios</span></div></aside><div class="pro-preview-main"><h3>Prévia do seu Gestor</h3><div class="pro-preview-cards"><div class="pro-preview-card"><small>A RECEBER</small><strong>R$ 3.500,00</strong></div><div class="pro-preview-card"><small>RECEBIDO</small><strong>R$ 1.250,00</strong></div></div><span class="pro-preview-button" style="display:inline-flex;align-items:center;">Nova diária</span></div></div>
-    </div>
-  </section>`;
+  </div>`;
 }
 function initConfiguracoes(){
   document.getElementById('btnEditarPerfil').addEventListener('click', openPerfilModal);
@@ -2711,29 +2691,6 @@ function initConfiguracoes(){
       salvarEscolhaTema(this.dataset.tema);
     });
   });
-  initPersonalizacaoPro();
-}
-function initPersonalizacaoPro(){
-  const preview=document.getElementById('proCustomizationPreview');
-  if(!preview) return;
-  if(!APP.recursos.personalizacaoPro){ThemeEngine.aplicarPersonalizacao(ThemeEngine.preset('moderno'),preview);return;}
-  let rascunho=ThemeEngine.normalizarPersonalizacao(APP.personalizacao);
-  const color=document.getElementById('proColorPicker'),hex=document.getElementById('proColorHex'),status=document.getElementById('proCustomizationStatus'),salvar=document.getElementById('proSaveCustomization'),restaurar=document.getElementById('proRestoreDefault');
-  const atualizar=()=>{const d=ThemeEngine.aplicarPersonalizacao(rascunho,preview);color.value=d.corPrincipal;hex.value=d.corPrincipal;hex.setCustomValidity('');document.querySelectorAll('[data-pro-preset]').forEach(b=>{const ativo=b.dataset.proPreset===d.preset;b.classList.toggle('active',ativo);b.setAttribute('aria-pressed',String(ativo));});document.querySelectorAll('[data-pro-intensity]').forEach(b=>{const ativo=Number(b.dataset.proIntensity)===d.intensidade;b.classList.toggle('active',ativo);b.setAttribute('aria-pressed',String(ativo));});status.textContent=`Contraste ajustado automaticamente: ${d.surfaceContrast}:1.`;};
-  document.querySelectorAll('[data-pro-preset]').forEach(b=>b.addEventListener('click',()=>{rascunho=ThemeEngine.preset(b.dataset.proPreset);atualizar();}));
-  document.querySelectorAll('[data-pro-intensity]').forEach(b=>b.addEventListener('click',()=>{rascunho={...rascunho,intensidade:Number(b.dataset.proIntensity)};atualizar();}));
-  color.addEventListener('input',()=>{rascunho={...rascunho,corPrincipal:color.value.toUpperCase()};atualizar();});
-  hex.addEventListener('input',()=>{const valor=hex.value.trim().toUpperCase();if(ThemeEngine.hexValido(valor)){hex.setCustomValidity('');rascunho={...rascunho,corPrincipal:valor};atualizar();}else hex.setCustomValidity('Use uma cor no formato #RRGGBB.');});
-  async function persistir(novo){
-    if(!APP.recursos.personalizacaoPro){status.textContent='Este recurso não está liberado para esta conta.';return;}
-    const anterior=APP.personalizacao;APP.personalizacao=ThemeEngine.normalizarPersonalizacao(novo);document.querySelectorAll('#proCustomizationSettings button,#proCustomizationSettings input').forEach(c=>c.disabled=true);status.textContent='Salvando...';
-    const ok=await salvarNuvem();document.querySelectorAll('#proCustomizationSettings button,#proCustomizationSettings input').forEach(c=>c.disabled=false);
-    if(!ok){APP.personalizacao=anterior;status.textContent='Não foi possível salvar a personalização.';return;}
-    ThemeEngine.aplicarPersonalizacao(APP.personalizacao);status.textContent='Personalização salva na sua conta.';
-  }
-  salvar.addEventListener('click',()=>{if(!hex.reportValidity())return;persistir(rascunho);});
-  restaurar.addEventListener('click',()=>{if(confirm('Restaurar e salvar a personalização padrão?')){rascunho=ThemeEngine.preset('moderno');atualizar();persistir(rascunho);}});
-  atualizar();
 }
 /* ===================== AJUDA ===================== */
 const FAQ_ITEMS = [
