@@ -34,10 +34,10 @@ assert.match(html,/data-account-action="backup"/);
 assert.match(html,/data-account-action="tutorial"/);
 assert.match(html,/data-tema="sistema"/);
 assert.match(html,/data-tema="claro"/);
-assert.match(html,/id="proCustomizationSettings"/);
-assert.match(html,/id="proCustomizationPreview"/);
-assert.match(html,/id="proRestoreDefault"/);
-assert.match(html,/if\(!APP\.recursos\.personalizacaoPro\)/);
+// V.1: a personalização PRO saiu do perfil; a compatibilidade com dados antigos permanece.
+assert.doesNotMatch(html,/id="(?:proCustomizationSettings|proCustomizationPreview|proRestoreDefault)"/);
+assert.doesNotMatch(html,/Personalizar meu Gestor/);
+assert.match(html,/if\(APP\.recursos\.personalizacaoPro\) dados\.personalizacao=ThemeEngine\.normalizarPersonalizacao/);
 assert.match(html,/ThemeEngine\.aplicarPersonalizacao/);
 assert.doesNotMatch(html,/id="btnBell"|id="clockTime"|function startClock/);
 assert.match(html,/onboarding:APP\.onboarding/);
