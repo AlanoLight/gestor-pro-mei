@@ -83,4 +83,21 @@ assert.equal(saldo.movimentos.find(item=>item.id==='conta:c2').estimado,true);
 assert.equal(saldo.movimentos.some(item=>item.id==='diaria:x'),false);
 assert.equal(api.saldoConsolidado([],[],{saldoInicial:-10,ajustes:[{tipo:'invalido',valor:100}]}).saldo,-10);
 
+
+// Regressão: mesmo dia em meses diferentes e recebimento parcial em mês posterior.
+const periodos=api.movimentosCaixa([
+  {id:'a',data:'2026-11-08',valor:350,valorRecebido:150,status:'parcial',recebidoEm:'2026-12-08'},
+  {id:'b',data:'2026-11-08',valor:900,status:'pago',recebidoEm:'2026-11-08'},
+  {id:'c',data:'2026-12-08',valor:500,status:'pendente',dataRecebimento:'2026-12-08'},
+  {id:'d',data:'2026-12-09',valor:20,status:'pago',dataRecebimento:'2026-12-09'}
+],[
+  {id:'e',valor:100,status:'pago',pagoEm:'2026-12-08',vencimento:'2026-11-08'},
+  {id:'f',valor:50,status:'pendente',vencimento:'2026-12-08'}
+],{saldoInicial:1000,ajustes:[{id:'g',tipo:'saida',valor:10,data:'2026-12-08'}]});
+assert.deepEqual(api.resumoMovimentos(periodos,'2026-12-08'),{entradas:150,saidas:110,resultado:40,estimados:0});
+assert.deepEqual(api.resumoMovimentos(periodos,'2026-11'),{entradas:900,saidas:0,resultado:900,estimados:0});
+assert.deepEqual(api.resumoMovimentos(periodos,'2026-12'),{entradas:170,saidas:110,resultado:60,estimados:1});
+assert.deepEqual(api.resumoMovimentos(periodos,'2027-01'),{entradas:0,saidas:0,resultado:0,estimados:0});
+assert.throws(()=>api.resumoMovimentos(periodos,'2026'),/periodo-invalido/);
+
 console.log('Regras financeiras, caixa e migracao: verificacoes aprovadas.');

@@ -81,7 +81,10 @@ Nao ha ajuste atual para fim de semana, feriado ou regra por cliente.
 
 ### Relatorios
 
-- Receita e despesa comparadas devem pertencer ao mes atual.
+- O resultado de caixa do mes inclui somente entradas e saidas com data efetiva no mes selecionado no relatorio; legado sem data efetiva usa data estimada e apresenta aviso. Saldo inicial nao e uma entrada do mes.
+- Servicos do mes e graficos por periodo usam a data de trabalho; recebido por mes usa a data de recebimento. O calendario distingue recebido e saldo a receber pela previsao.
+- Comparativo anual exibe os doze meses.
+- A V.1 ainda guarda apenas uma data de recebimento por diaria, atribuindo o acumulado a ela. O historico individual de parcelas exige evolucao futura do modelo; nao e possivel reconstruir automaticamente datas que nunca foram armazenadas.
 - A pre-nota soma o valor bruto dos servicos selecionados, independentemente do pagamento.
 
 ### Clientes
