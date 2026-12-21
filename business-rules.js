@@ -93,6 +93,19 @@
     });
     return movimentos.sort((a,b)=>String(a.data||'9999-99-99').localeCompare(String(b.data||'9999-99-99'))||a.id.localeCompare(b.id));
   }
+  // Movimento do período, não saldo acumulado. Datas legadas estimadas permanecem identificadas.
+  function resumoMovimentos(movimentos,periodo){
+    if(typeof periodo!=='string'||!/^\d{4}-(0[1-9]|1[0-2])(?:-\d{2})?$/.test(periodo)||(periodo.length===10&&!dataISOValida(periodo))) throw Error('periodo-invalido');
+    let entradas=0,saidas=0,estimados=0;
+    for(const m of movimentos){
+      if(!dataISOValida(m.data)||!m.data.startsWith(periodo)) continue;
+      if(m.tipo==='entrada') entradas+=emCentavos(m.valor);
+      else if(m.tipo==='saida') saidas+=emCentavos(m.valor);
+      else continue;
+      if(m.estimado) estimados++;
+    }
+    return {entradas:emReais(entradas),saidas:emReais(saidas),resultado:emReais(entradas-saidas),estimados};
+  }
   function saldoConsolidado(diarias,contasFixas,caixa){
     const caixaNormalizado=normalizarCaixa(caixa);
     const movimentos=movimentosCaixa(diarias,contasFixas,caixaNormalizado);
@@ -109,5 +122,5 @@
     if(Number(origem.schemaVersion||0)>SCHEMA_VERSION) throw new Error('versao-dados-incompativel');
     return Object.assign({},origem,{schemaVersion:SCHEMA_VERSION,diarias:(Array.isArray(origem.diarias)?origem.diarias:[]).map(normalizarDiaria),contasFixas:(Array.isArray(origem.contasFixas)?origem.contasFixas:[]).map(normalizarConta),eventos:Array.isArray(origem.eventos)?origem.eventos:[],clientes:Array.isArray(origem.clientes)?origem.clientes:[],perfil:origem.perfil&&typeof origem.perfil==='object'&&!Array.isArray(origem.perfil)?origem.perfil:{},caixa:normalizarCaixa(origem.caixa)});
   }
-  return {SCHEMA_VERSION,dataISOValida,toISODate,calcRecebimento,valorRecebido,valorPendente,totaisDiarias,normalizarDiaria,normalizarConta,normalizarCaixa,agruparDiariasPorRecebimento,movimentosCaixa,saldoConsolidado,migrarDados};
+  return {SCHEMA_VERSION,dataISOValida,toISODate,calcRecebimento,valorRecebido,valorPendente,totaisDiarias,normalizarDiaria,normalizarConta,normalizarCaixa,agruparDiariasPorRecebimento,movimentosCaixa,resumoMovimentos,saldoConsolidado,migrarDados};
 });

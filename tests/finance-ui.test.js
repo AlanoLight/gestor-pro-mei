@@ -126,3 +126,37 @@ test('consulta mensal, retomada por usuário e recebimentos agrupados',()=>{
   assert.equal(grupo.centavos,60000);
   assert.equal(grupo.local,'Cliente A');
 });
+
+test('relatorio de caixa e graficos usam competencia e data efetiva sem incluir outros meses',()=>{
+  const vm=require('node:vm'),BusinessRules=require('../business-rules.js');
+  const ano=new Date().getFullYear();
+  const APP={perfil:{nome:'QA'},caixa:{ajustes:[]},diarias:[
+    {id:'a',local:'A',data:ano+'-11-08',valor:350,valorRecebido:150,status:'parcial',recebidoEm:ano+'-12-08'},
+    {id:'b',local:'B',data:ano+'-11-08',valor:900,status:'pago',recebidoEm:ano+'-11-08'},
+    {id:'c',local:'C',data:ano+'-12-08',valor:500,status:'pendente',dataRecebimento:ano+'-12-08'}
+  ],contasFixas:[{id:'d',tipo:'Outros',valor:100,status:'pago',vencimento:ano+'-11-08',pagoEm:ano+'-12-08'}]};
+  class Chart{constructor(el,config){this.data=config.data;}update(){}}
+  const janela={Chart,CHARTS:{}};
+  const ctx={
+    APP,BusinessRules,Chart,window:janela,document:{getElementById:()=>({addEventListener(){}})},
+    mesAtualISO:()=>ano+'-12',
+    diariasDoMesAtual:()=>APP.diarias.filter(d=>d.data.startsWith(ano+'-12')),
+    contaPertenceCompetencia:(c,m)=>c.vencimento.startsWith(m),
+    valorRecebido:BusinessRules.valorRecebido,valorPendente:BusinessRules.valorPendente,
+    totaisDiarias:BusinessRules.totaisDiarias,formatMoney:n=>'R$ '+n.toFixed(2),
+    toISODate:BusinessRules.toISODate,escapeHtml:String,
+    serieMensal:(ano,seletor)=>Array.from({length:12},(_,i)=>APP.diarias.filter(d=>d.data.startsWith(ano+'-'+String(i+1).padStart(2,'0'))).reduce((s,d)=>s+seletor(d),0))
+  };
+  vm.runInNewContext(html.slice(html.indexOf('function periodTotal('),html.indexOf('/* ===================== CONTAS FIXAS'))+';initRelatorios()',ctx);
+  const caixa=janela.CHARTS.caixa.data.datasets;
+  assert.equal(caixa[0].data[7],150);
+  assert.equal(caixa[1].data[7],100);
+  assert.equal(caixa[2].data[7],50);
+  assert.equal(janela.CHARTS.per1.data.datasets[0].data[1],500);
+  assert.equal(janela.CHARTS.per1.data.datasets[0].data[0],0);
+  assert.equal(janela.CHARTS.overview.data.datasets[1].data[10],900);
+  assert.equal(janela.CHARTS.overview.data.datasets[1].data[11],150);
+  assert.equal(janela.CHARTS.comparativo.data.labels.length,12);
+  const texto=vm.runInNewContext(html.slice(html.indexOf('function periodTotal('),html.indexOf('/* ===================== CONTAS FIXAS'))+';renderRelatorios()',ctx);
+  assert.match(texto,/Resultado de caixa do mês<\/div><div class="metric-value">R\$ 50\.00/);
+});

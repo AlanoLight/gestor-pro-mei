@@ -1980,12 +1980,12 @@ function periodTotal(diaFrom, diaTo){
   }).reduce((s,d)=>s+Number(d.valor||0),0);
 }
 function renderRelatorios(){
-  const {total: totalGeral, recebido} = totaisDiarias(diariasDoMesAtual());
+  const {total: totalGeral} = totaisDiarias(diariasDoMesAtual());
   const competencia = mesAtualISO();
   const contasDoMes = APP.contasFixas.filter(c=>contaPertenceCompetencia(c,competencia));
-  const despesas = contasDoMes.reduce((s,c)=>s+Number(c.valor||0),0);
-  const lucro = recebido - despesas;
-  const meta = despesas>0 ? Math.min(100, Math.round((lucro/despesas)*100)) : 0;
+  const movimentos=BusinessRules.movimentosCaixa(APP.diarias,APP.contasFixas,APP.caixa);
+  const caixaMes=BusinessRules.resumoMovimentos(movimentos,competencia);
+  const lucro=caixaMes.resultado;
   const locais = [...new Set(APP.diarias.map(d=>d.local))];
   const tipos = [...new Set(contasDoMes.map(c=>c.tipo))];
 
@@ -1995,14 +1995,15 @@ function renderRelatorios(){
     <div class="flex gap-8"><img class="avatar-circle" style="width:38px;height:38px;font-size:13px;" src="" alt="" onerror="this.style.display='none'"><span class="avatar-circle" style="width:38px;height:38px;font-size:13px;">${(APP.perfil.nome||'U').charAt(0)}</span></div>
   </div>
   <div class="grid grid-3" style="grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:14px;">
-    <div class="card glow-cyan metric-card"><div class="metric-label">Saldo Atual</div><div class="metric-value">${formatMoney(lucro)}</div></div>
-    <div class="card glow-magenta metric-card"><div class="metric-label">Total Mensal</div><div class="metric-value">${formatMoney(totalGeral)}</div></div>
-    <div class="card glow-green metric-card"><div class="metric-label">Meta de Economia</div><div class="metric-value">${meta}%</div></div>
+    <div class="card glow-cyan metric-card"><div class="metric-label">Resultado de caixa do mês</div><div class="metric-value">${formatMoney(lucro)}</div></div>
+    <div class="card glow-magenta metric-card"><div class="metric-label">Serviços do mês</div><div class="metric-value">${formatMoney(totalGeral)}</div></div>
+    <div class="card glow-green metric-card"><div class="metric-label">Saídas do mês</div><div class="metric-value">${formatMoney(caixaMes.saidas)}</div></div>
   </div>
 
   <div class="grid grid-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr); margin-bottom:14px; align-items:stretch;">
     <div class="card">
-      <div class="section-title">Desempenho de Caixa</div>
+      <div class="section-title">Desempenho de Caixa · mês atual</div>
+      ${caixaMes.estimados?'<p class="text-muted">Inclui movimentos legados com datas estimadas pela previsão ou vencimento.</p>':''}
       <div class="chart-box"><canvas id="chartCaixa"></canvas></div>
     </div>
     <div class="card">
@@ -2051,7 +2052,7 @@ function renderRelatorios(){
         <div><div class="text-muted" style="font-size:11px;">Diárias Hoje</div><div class="metric-value" style="font-size:19px;">${APP.diarias.filter(d=>d.data===toISODate(new Date())).length}</div></div>
         <div><div class="text-muted" style="font-size:11px;">Locais Ativos</div><div class="metric-value" style="font-size:19px;">${locais.length}</div></div>
         <div><div class="text-muted" style="font-size:11px;">Contas no mês</div><div class="metric-value" style="font-size:19px;">${contasDoMes.length}</div></div>
-        <div><div class="text-muted" style="font-size:11px;">Lucro Estimado</div><div class="metric-value" style="font-size:19px;">${formatMoney(lucro)}</div></div>
+        <div><div class="text-muted" style="font-size:11px;">Entradas do mês</div><div class="metric-value" style="font-size:19px;">${formatMoney(caixaMes.entradas)}</div></div>
       </div>
       <div class="table-wrap responsive-cards" style="margin-top:14px;">
         <table><thead><tr><th>Tipo</th><th>Qtde</th><th>Total</th></tr></thead>
@@ -2081,17 +2082,20 @@ function initRelatorios(){
   const darkGrid = { color:'rgba(255,255,255,0.06)' };
   const competencia = mesAtualISO();
   const contasDoMes = APP.contasFixas.filter(c=>contaPertenceCompetencia(c,competencia));
-  const dayLabels = Array.from({length:31},(_,i)=>String(i+1).padStart(2,'0'));
-  const receitasByDay = dayLabels.map(day=> APP.diarias.filter(d=>d.data.slice(8,10)===day).reduce((s,d)=>s+Number(d.valor||0),0));
-  const despesasByDay = dayLabels.map(day=> contasDoMes.filter(c=>c.vencimento && c.vencimento.slice(8,10)===day).reduce((s,c)=>s+Number(c.valor||0),0));
-  const lucroByDay = dayLabels.map((_,i)=> receitasByDay[i]-despesasByDay[i]);
+  const [anoCaixa,mesCaixa]=competencia.split('-').map(Number);
+  const dayLabels = Array.from({length:new Date(anoCaixa,mesCaixa,0).getDate()},(_,i)=>String(i+1).padStart(2,'0'));
+  const movimentos=BusinessRules.movimentosCaixa(APP.diarias,APP.contasFixas,APP.caixa);
+  const porDia=dayLabels.map(day=>BusinessRules.resumoMovimentos(movimentos,competencia+'-'+day));
+  const receitasByDay=porDia.map(m=>m.entradas);
+  const despesasByDay=porDia.map(m=>m.saidas);
+  const lucroByDay=porDia.map(m=>m.resultado);
 
   window.CHARTS.caixa = new Chart(document.getElementById('chartCaixa'), {
     type:'line',
     data:{ labels:dayLabels, datasets:[
       {label:'Receitas', data:receitasByDay, borderColor:'#00F0FF', backgroundColor:'#00F0FF22', tension:.35, pointRadius:0, borderWidth:2},
       {label:'Despesas', data:despesasByDay, borderColor:'#FF007A', backgroundColor:'#FF007A22', tension:.35, pointRadius:0, borderWidth:2},
-      {label:'Lucro', data:lucroByDay, borderColor:'#00FF66', backgroundColor:'#00FF6622', tension:.35, pointRadius:0, borderWidth:2},
+      {label:'Resultado de caixa', data:lucroByDay, borderColor:'#00FF66', backgroundColor:'#00FF6622', tension:.35, pointRadius:0, borderWidth:2},
     ]},
     options:{ responsive:true, maintainAspectRatio:false,
       plugins:{legend:{labels:{color:'#8A93A6'}}},
@@ -2104,7 +2108,7 @@ function initRelatorios(){
     options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, cutout:'70%' }
   });
   function periodBreak(from,to){
-    const items = APP.diarias.filter(d=>{const dia=new Date(d.data+'T00:00:00').getDate(); return dia>=from&&dia<=to;});
+    const items = diariasDoMesAtual().filter(d=>{const dia=new Date(d.data+'T00:00:00').getDate(); return dia>=from&&dia<=to;});
     return [
       items.filter(d=>d.status==='pago').reduce((s,d)=>s+Number(d.valor||0),0),
       items.filter(d=>d.status==='pendente').reduce((s,d)=>s+Number(d.valor||0),0),
@@ -2118,7 +2122,8 @@ function initRelatorios(){
   const months = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   const anoAtual = new Date().getFullYear();
   const receitasMensais = serieMensal(anoAtual, d=>Number(d.valor||0));
-  const recebidosMensais = serieMensal(anoAtual, valorRecebido);
+  const recebimentosDiarias=movimentos.filter(m=>m.origem==='diaria');
+  const recebidosMensais = months.map((_,i)=>BusinessRules.resumoMovimentos(recebimentosDiarias,anoAtual+'-'+String(i+1).padStart(2,'0')).entradas);
   const pendentesMensais = serieMensal(anoAtual, valorPendente);
   window.CHARTS.overview = new Chart(document.getElementById('chartOverview'), {
     type:'line',
@@ -2149,9 +2154,9 @@ function initRelatorios(){
 
   window.CHARTS.comparativo = new Chart(document.getElementById('chartComparativo'), {
     type:'bar',
-    data:{ labels:months.slice(0,6), datasets:[
-      {label:'Total lançado', data:receitasMensais.slice(0,6), backgroundColor:'#00F0FF'},
-      {label:'Recebido', data:recebidosMensais.slice(0,6), backgroundColor:'#FF007A'}
+    data:{ labels:months, datasets:[
+      {label:'Total lançado', data:receitasMensais, backgroundColor:'#00F0FF'},
+      {label:'Recebido', data:recebidosMensais, backgroundColor:'#FF007A'}
     ]},
     options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#8A93A6'}}},
       scales:{ x:{grid:{display:false}, ticks:{color:'#8A93A6'}}, y:{grid:darkGrid, ticks:{color:'#8A93A6'}} } }
@@ -2373,7 +2378,9 @@ function renderCalendario(){
     cells += `<div class="cal-cell ${dateStr===todayStr?'today':''}" data-calendar-date="${dateStr}" style="cursor:pointer"><div class="cal-daynum">${day}</div>${pills}</div>`;
   }
 
-  const recebMensal = APP.diarias.filter(d=>d.dataRecebimento && d.dataRecebimento.slice(0,7)===`${year}-${mm}`).reduce((s,d)=>s+Number(d.valor||0),0);
+  const entradasDiarias=BusinessRules.movimentosCaixa(APP.diarias,[],{});
+  const recebidoMes=BusinessRules.resumoMovimentos(entradasDiarias,`${year}-${mm}`);
+  const recebMensal = APP.diarias.filter(d=>d.dataRecebimento && d.dataRecebimento.slice(0,7)===`${year}-${mm}`).reduce((s,d)=>s+valorPendente(d),0);
   const pagPendente = APP.contasFixas.filter(c=>c.status!=='pago' && contaPertenceCompetencia(c,`${year}-${mm}`)).reduce((s,c)=>s+Number(c.valor||0),0);
 
   return `
@@ -2394,7 +2401,8 @@ function renderCalendario(){
     <div class="cal-grid">${cells}</div>
   </div>
   <div class="flex justify-between calendar-summary-cards" style="margin-top:16px; flex-wrap:wrap; gap:12px;">
-    <div class="card" style="flex:1; min-width:220px;"><span style="color:var(--cyan); font-weight:700;">Recebimentos Mensais ${formatMoney(recebMensal)}</span></div>
+    <div class="card" style="flex:1; min-width:220px;"><span style="color:var(--cyan); font-weight:700;">A receber no mês ${formatMoney(recebMensal)}</span></div>
+    <div class="card" style="flex:1; min-width:220px;"><span style="color:var(--green); font-weight:700;">Recebido no mês ${formatMoney(recebidoMes.entradas)}${recebidoMes.estimados?' (inclui estimativas)':''}</span></div>
     <div class="card" style="flex:1; min-width:220px;"><span style="color:#ff5c7a; font-weight:700;">Pagamentos Pendentes ${formatMoney(pagPendente)}</span></div>
   </div>`;
 }
@@ -2404,7 +2412,8 @@ function abrirResumoDia(data){
   const contas = APP.contasFixas.filter(c=>contaVenceNaData(c,data));
   const eventos = APP.eventos.filter(e=>e.data===data);
   const totalAReceber = recebimentos.filter(d=>d.status!=='pago').reduce((s,d)=>s+valorPendente(d),0);
-  const totalRecebido = recebimentos.filter(d=>d.status==='pago').reduce((s,d)=>s+valorRecebido(d),0);
+  const caixaDia=BusinessRules.resumoMovimentos(BusinessRules.movimentosCaixa(APP.diarias,[],{}),data);
+  const totalRecebido=caixaDia.entradas;
   const totalDividas = contas.filter(c=>c.status!=='pago').reduce((s,c)=>s+Number(c.valor||0),0);
   const lista = (itens, vazio, montar) => itens.length ? itens.map(montar).join('') : `<div class="empty-state" style="padding:10px; min-height:0;">${vazio}</div>`;
   let modal = document.getElementById('modalResumoDia');
@@ -2419,7 +2428,7 @@ function abrirResumoDia(data){
     <h2>Resumo de ${formatDate(data)}</h2>
     <div class="grid grid-3" style="margin:14px 0;">
       <div class="card metric-card" style="padding:14px;"><span class="metric-label">A receber</span><strong class="metric-value" style="font-size:20px; color:var(--yellow);">${formatMoney(totalAReceber)}</strong></div>
-      <div class="card metric-card" style="padding:14px;"><span class="metric-label">Recebido</span><strong class="metric-value" style="font-size:20px; color:var(--green);">${formatMoney(totalRecebido)}</strong></div>
+      <div class="card metric-card" style="padding:14px;"><span class="metric-label">Recebido ${caixaDia.estimados?'(inclui estimativas)':''}</span><strong class="metric-value" style="font-size:20px; color:var(--green);">${formatMoney(totalRecebido)}</strong></div>
       <div class="card metric-card" style="padding:14px;"><span class="metric-label">Dívidas</span><strong class="metric-value" style="font-size:20px; color:#ff5c7a;">${formatMoney(totalDividas)}</strong></div>
     </div>
     <h3 style="margin:14px 0 7px;">Diárias de trabalho</h3>${lista(trabalhos, 'Nenhuma diária nesta data.', d=>`<div class="list-item"><strong>${escapeHtml(d.local)}</strong><span>${formatMoney(d.valor)} · ${escapeHtml(d.status||'pendente')}</span></div>`)}
